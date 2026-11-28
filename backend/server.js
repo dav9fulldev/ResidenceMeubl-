@@ -140,7 +140,7 @@ app.use(express.urlencoded({ extended: false, limit: '100kb' }));
 const globalLimiter = rateLimit({
   keyGenerator: cleLimite, // IP réelle du visiteur (voir middleware/clientIp.js)
   // photos : servies en cache ; référencement : relayé par Vercel (une seule adresse IP pour tous les robots)
-  skip: (req) => process.env.NODE_ENV === 'test' || req.path.startsWith('/photos/') || req.path.startsWith('/seo/'),
+  skip: (req) => process.env.NODE_ENV === 'test' || req.path.startsWith('/photos/') || req.path.startsWith('/seo/') || req.path.startsWith('/calendrier/'),
   windowMs: 15 * 60 * 1000, // 15 minutes
   max: 100, // max 100 requêtes par IP
   message: { 
@@ -192,6 +192,18 @@ app.use('/api/admin/revenus', financeRoutes.entreprise);
 app.use('/api/admin', adminRoutes);
 app.use('/api/entreprises', require('./routes/entreprises'));
 app.use('/api/client', clientRoutes);
+// Calendrier d'une résidence (lien secret), lu par Airbnb, Booking, Google Agenda…
+app.get('/api/calendrier/:fichier', async (req, res) => {
+  try {
+    const jeton = String(req.params.fichier).replace(/\.ics$/, '');
+    const ics = await require('./services/CalendrierService').exporter(jeton);
+    if (!ics) return res.status(404).type('text/plain').send('Calendrier introuvable');
+    res.set({ 'Content-Type': 'text/calendar; charset=utf-8', 'Cache-Control': 'no-cache', 'Content-Disposition': 'inline; filename="babi-residence.ics"' }).send(ics);
+  } catch (error) {
+    console.error('Erreur export du calendrier :', error);
+    res.status(500).type('text/plain').send('Erreur');
+  }
+});
 // Référencement : robots.txt, plan du site, aperçus pour les réseaux sociaux (relayés par Vercel)
 app.use('/api/seo', require('./routes/seo'));
 

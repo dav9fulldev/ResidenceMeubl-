@@ -1,7 +1,9 @@
-import React, { useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { FaChevronLeft, FaChevronRight, FaTimes, FaTools, FaCheck } from 'react-icons/fa';
+import { FaChevronLeft, FaChevronRight, FaTimes, FaTools, FaCheck, FaBan } from 'react-icons/fa';
 import { useResidences } from '../context/ResidencesContext';
+import { API_ENDPOINTS } from '../config/api';
+import CalendriersSynchro from '../components/admin/CalendriersSynchro';
 import useAdminReservations from '../hooks/useAdminReservations';
 import './AdminCalendarPage.css';
 
@@ -16,7 +18,7 @@ const jourUTC = (s) => new Date(`${s}T00:00:00Z`);
  */
 const AdminCalendarPage = () => {
   const navigate = useNavigate();
-  const { residences, updateResidenceStatus, updateStayLimits } = useResidences();
+  const { residences, updateResidenceStatus, updateStayLimits, adminRequest } = useResidences();
   const { reservations } = useAdminReservations();
   const now = new Date();
   const [mois, setMois] = useState({ a: now.getFullYear(), m: now.getMonth() });
@@ -47,6 +49,25 @@ const AdminCalendarPage = () => {
     }
     return parRes;
   }, [reservations, debutIso, finIso, nbJours, debut]);
+
+  // Nuits réservées sur d'autres plateformes (calendriers iCal synchronisés)
+  const [externes, setExternes] = useState([]);
+  const chargerExternes = useCallback(() => {
+    adminRequest(API_ENDPOINTS.admin.blockedDates(debutIso, finIso)).then(r => setExternes(r.data)).catch(() => setExternes([]));
+  }, [adminRequest, debutIso, finIso]);
+  useEffect(() => { chargerExternes(); }, [chargerExternes]);
+  const bloquees = useMemo(() => {
+    const parRes = new Map();
+    for (const p of externes) {
+      const a = Math.max(0, Math.round((jourUTC(p.debut) - debut) / 86400000));
+      const b = Math.min(nbJours, Math.round((jourUTC(p.fin) - debut) / 86400000));
+      if (b <= a) continue;
+      const cle = String(p.residenceId);
+      if (!parRes.has(cle)) parRes.set(cle, []);
+      parRes.get(cle).push({ ...p, a, b });
+    }
+    return parRes;
+  }, [externes, debut, nbJours]);
 
   const occupationMois = useMemo(() => {
     let nuits = 0;
@@ -117,6 +138,7 @@ const AdminCalendarPage = () => {
           <li><i className="leg attente" />À confirmer</li>
           <li><i className="leg demande" />Annulation demandée</li>
           <li><i className="leg maintenance" />Maintenance</li>
+          <li><i className="leg externe" />Réservé ailleurs (Airbnb, Booking…)</li>
         </ul>
       </div>
 
@@ -152,6 +174,10 @@ const AdminCalendarPage = () => {
                       {maintenance && (
                         <span className="cal-maintenance" style={{ gridColumn: `1 / span ${nbJours}` }}><FaTools /> En maintenance</span>
                       )}
+                      {!maintenance && (bloquees.get(String(res.id)) || []).map(p => (
+                        <span key={`${p.debut}-${p.source}`} className="cal-externe" style={{ gridColumn: `${p.a + 1} / ${p.b + 1}` }}
+                          title={`${p.source} · ${p.debut} → ${p.fin}`}><FaBan aria-hidden="true" /> {p.source}</span>
+                      ))}
                       {!maintenance && liste.map(({ r, a, b, type, coupeAvant, coupeApres }) => (b > a) && (
                         <button
                           type="button"
@@ -206,6 +232,8 @@ const AdminCalendarPage = () => {
             </form>
 
             {message && <p className="cal-message" role="status">{message}</p>}
+
+            <CalendriersSynchro residenceId={residence.id} onChange={chargerExternes} />
           </aside>
         )}
       </div>

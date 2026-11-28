@@ -69,6 +69,9 @@ export const API_ENDPOINTS = {
     // Partenaire : son équipe (plusieurs comptes par entreprise)
     team: (chemin = '') => `${API_BASE_URL}/admin/equipe${chemin}`,
     // Messagerie avec les voyageurs
+    // Calendriers synchronisés (iCal : Airbnb, Booking…)
+    calendars: (id, chemin = '') => `${API_BASE_URL}/admin/residences/${encodeURIComponent(id)}/calendriers${chemin}`,
+    blockedDates: (debut, fin) => `${API_BASE_URL}/admin/indisponibilites?debut=${debut}&fin=${fin}`,
     conversations: `${API_BASE_URL}/admin/messages`,
     unreadMessages: `${API_BASE_URL}/admin/messages/non-lus`,
     messages: (id) => `${API_BASE_URL}/admin/reservations/${encodeURIComponent(id)}/messages`,

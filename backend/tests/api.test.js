@@ -3153,3 +3153,89 @@ test('messagerie : voyageur ↔ partenaire par réservation, non lus, emails lim
   assert.equal((await api(url, { method: 'POST', headers: headersClient, body: { texte: 'Merci !' } })).status, 409);
   assert.equal((await api(url, { headers: headersClient })).body.data.ouverte, false);
 });
+
+test('calendriers iCal : import Airbnb/Booking (dates bloquées, conflits), export sans données personnelles, liens internes refusés', async (t) => {
+  const Calendrier = require('../services/CalendrierService');
+  const headersAdmin = await connexionAdmin();
+  // Résidence de la plateforme (les résidences d'exemple ont pu être confiées à une autre entreprise plus haut)
+  const modele = await db.collection('residences').findOne({ id: 2 }, { projection: { _id: 0 } });
+  await db.collection('residences').insertOne({ ...modele, id: 9101, reference: 'ICAL-1', entrepriseId: 'babi', statutVerification: 'verifiee', actif: true, disponibilite: { ...modele.disponibilite, statut: 'disponible', sejourMin: 1, sejourMax: 60 } });
+  const base = '/api/admin/residences/9101/calendriers';
+
+  // Lecture du format iCal (lignes repliées, dates seules ou avec heure, DTEND absent)
+  const lus = Calendrier.lireIcal('BEGIN:VCALENDAR\r\nBEGIN:VEVENT\r\nDTSTART;VALUE=DATE:20300110\r\nDTEND;VALUE=DATE:20300114\r\nSUMMARY:Reserv\r\n ed\r\nEND:VEVENT\r\nBEGIN:VEVENT\r\nDTSTART:20300201T140000Z\r\nEND:VEVENT\r\nEND:VCALENDAR');
+  assert.deepEqual(lus.map(e => [e.debut, e.fin, e.resume]), [['2030-01-10', '2030-01-14', 'Reserved'], ['2030-02-01', '2030-02-02', '']]);
+  assert.throws(() => Calendrier.lireIcal('<html>'), /iCal/);
+
+  // Liens refusés : http, adresses internes
+  assert.equal((await api(base, { method: 'POST', headers: headersAdmin, body: { url: 'http://exemple.com/cal.ics' } })).status, 400);
+  for (const url of ['https://127.0.0.1/cal.ics', 'https://10.0.0.5/x', 'https://[::1]/x', 'https://169.254.169.254/latest', 'https://192.168.1.1/x']) {
+    const r = await api(base, { method: 'POST', headers: headersAdmin, body: { url } });
+    assert.equal(r.status, 400, url);
+    assert.match(r.body.message, /pas autorisé/);
+  }
+  assert.ok(Calendrier.adresseInterne('::ffff:127.0.0.1'));
+  assert.ok(!Calendrier.adresseInterne('52.95.110.1'));
+
+  // Import (téléchargement simulé ; l'adresse publique est vérifiée normalement)
+  const debut = jourDansNJours(300);
+  const fin = jourDansNJours(304);
+  const ics = `BEGIN:VCALENDAR\nBEGIN:VEVENT\nDTSTART;VALUE=DATE:${debut.replace(/-/g, '')}\nDTEND;VALUE=DATE:${fin.replace(/-/g, '')}\nSUMMARY:Airbnb (Not available)\nEND:VEVENT\nEND:VCALENDAR`;
+  t.mock.method(Calendrier, 'verifierUrl', async (u) => new URL(u));
+  t.mock.method(Calendrier, 'telecharger', async () => ics);
+  const ajout = await api(base, { method: 'POST', headers: headersAdmin, body: { nom: 'Airbnb', url: 'https://www.airbnb.com/calendar/ical/123.ics?s=abc' } });
+  assert.equal(ajout.status, 201, JSON.stringify(ajout.body));
+  assert.equal(ajout.body.data.calendrier.evenements, 1);
+  assert.equal(ajout.body.data.calendrier.erreur, null);
+  assert.deepEqual(ajout.body.data.indisponibilites.map(p => [p.debut, p.fin]), [[debut, fin]]);
+  assert.equal((await api(base, { method: 'POST', headers: headersAdmin, body: { url: 'https://www.airbnb.com/calendar/ical/123.ics?s=abc' } })).status, 409);
+
+  // Dates prises ailleurs : réservation refusée, résidence absente des disponibles
+  const refus = await api('/api/reservations', { method: 'POST', body: nouvelleReservation({ residenceId: 9101, dateArrivee: jourDansNJours(302), dateDepart: jourDansNJours(306), nombrePersonnes: 1 }) });
+  assert.equal(refus.status, 400);
+  assert.match(refus.body.message, /pas disponible/);
+  const libres = await api(`/api/residences/disponibles?arrivee=${jourDansNJours(301)}&depart=${jourDansNJours(303)}`);
+  assert.ok(!JSON.stringify(libres.body).includes('"id":9101'));
+  const ok = await api('/api/reservations', { method: 'POST', body: nouvelleReservation({ residenceId: 9101, email: 'ical@example.com', dateArrivee: fin, dateDepart: jourDansNJours(306), nombrePersonnes: 1 }) });
+  assert.equal(ok.status, 201, 'le jour du départ Airbnb est libre');
+
+  // Calendrier du back-office
+  const periodes = await api(`/api/admin/indisponibilites?debut=${jourDansNJours(290)}&fin=${jourDansNJours(320)}`, { headers: headersAdmin });
+  assert.deepEqual(periodes.body.data.find(p => p.residenceId === 9101), { residenceId: 9101, debut, fin, source: 'Airbnb' });
+
+  // Conflit : un séjour BABI chevauche des nuits réservées ailleurs (ajoutées après coup)
+  const cid = ajout.body.data.calendrier.id;
+  t.mock.method(Calendrier, 'telecharger', async () => ics.replace(fin.replace(/-/g, ''), jourDansNJours(305).replace(/-/g, '')));
+  const sync = await api(`${base}/${cid}/synchroniser`, { method: 'POST', headers: headersAdmin });
+  assert.equal(sync.body.data.calendriers[0].conflits[0].reservationId, ok.body.data.id);
+
+  // Erreur de lecture : notée, dernières dates gardées
+  t.mock.method(Calendrier, 'telecharger', async () => 'pas un calendrier');
+  const enErreur = (await api(`${base}/${cid}/synchroniser`, { method: 'POST', headers: headersAdmin })).body.data;
+  assert.match(enErreur.calendriers[0].erreur, /iCal/);
+  assert.equal(enErreur.indisponibilites.length, 1);
+
+  // Export : séjours BABI seulement, sans nom ni email ; lien changeable
+  const exportUrl = (await api(base, { headers: headersAdmin })).body.data.exportUrl;
+  const chemin = new URL(exportUrl).pathname;
+  const fichier = await fetch(`${baseUrl}${chemin}`);
+  assert.equal(fichier.status, 200);
+  assert.match(fichier.headers.get('content-type'), /text\/calendar/);
+  const contenu = await fichier.text();
+  assert.match(contenu, new RegExp(`DTSTART;VALUE=DATE:${fin.replace(/-/g, '')}`));
+  assert.match(contenu, /Demande en cours \(BABI RESIDENCE\)/);
+  assert.ok(!contenu.includes('ical@example.com') && !contenu.includes('Kouassi') && !contenu.includes('Airbnb'), 'ni données personnelles ni dates importées');
+  await api(`${base}/lien`, { method: 'POST', headers: headersAdmin });
+  assert.equal((await fetch(`${baseUrl}${chemin}`)).status, 404, 'ancien lien désactivé');
+
+  // Une fiche modifiée garde son lien d'export
+  const nouveauLien = new URL((await api(base, { headers: headersAdmin })).body.data.exportUrl).pathname;
+  await api('/api/admin/residences/9101', { method: 'PUT', headers: headersAdmin, body: { description: 'Nouvelle description de la résidence de test pour iCal.' } });
+  assert.equal(new URL((await api(base, { headers: headersAdmin })).body.data.exportUrl).pathname, nouveauLien);
+
+  // Suppression : les dates se libèrent
+  await api(`${base}/${cid}`, { method: 'DELETE', headers: headersAdmin });
+  assert.equal(await db.collection('indisponibilites').countDocuments({ residenceId: 9101 }), 0);
+  await db.collection('reservations').deleteMany({ residenceId: 9101 });
+  await db.collection('residences').deleteOne({ id: 9101 });
+});

@@ -18,6 +18,7 @@ const EntrepriseService = require('../services/EntrepriseService');
 const ReservationService = require('../services/ReservationService');
 const Verification = require('../services/VerificationService');
 const MessageService = require('../services/MessageService');
+const CalendrierService = require('../services/CalendrierService');
 
 // Limiter les tentatives de connexion (anti force brute)
 const loginLimiter = rateLimit({
@@ -35,6 +36,7 @@ const gererErreur = (res, error, contexte) => {
   }
   if (error instanceof EntrepriseService.ErreurEntreprise) return res.status(error.status).json({ success: false, message: error.message });
   if (error instanceof MessageService.ErreurMessage) return res.status(error.status).json({ success: false, message: error.message });
+  if (error instanceof CalendrierService.ErreurCalendrier) return res.status(error.status).json({ success: false, message: error.message });
   console.error(`Erreur ${contexte}:`, error);
   return res.status(500).json({ success: false, message: `Erreur ${contexte}` });
 };
@@ -164,6 +166,80 @@ router.get('/plateforme/apercu', superAdmin, async (req, res) => {
     });
   } catch (error) {
     gererErreur(res, error, 'lors du calcul de la vue d\'ensemble');
+  }
+});
+
+/**
+ * Calendriers synchronisés (iCal) d'une résidence
+ * @route   GET    /api/admin/residences/:id/calendriers                       { calendriers, indisponibilites, exportUrl }
+ * @route   POST   /api/admin/residences/:id/calendriers                       { nom, url } : ajout et première lecture
+ * @route   POST   /api/admin/residences/:id/calendriers/:cid/synchroniser
+ * @route   DELETE /api/admin/residences/:id/calendriers/:cid
+ * @route   POST   /api/admin/residences/:id/calendriers/lien                  nouveau lien d'export (l'ancien ne marche plus)
+ * @route   GET    /api/admin/indisponibilites?debut=&fin=                     nuits bloquées (calendrier du back-office)
+ */
+const lienExport = (req, jeton) => `${req.protocol}://${req.get('host')}/api/calendrier/${jeton}.ics`;
+const etatCalendriers = async (req, residence) => {
+  const { jeton, ...etat } = await CalendrierService.etat(residence);
+  return { ...etat, exportUrl: lienExport(req, jeton) };
+};
+
+router.get('/residences/:id/calendriers', async (req, res) => {
+  try {
+    res.json({ success: true, data: await etatCalendriers(req, await CalendrierService.residencePartenaire(req.params.id)) });
+  } catch (error) {
+    gererErreur(res, error, 'lors de la lecture des calendriers');
+  }
+});
+
+router.post('/residences/:id/calendriers', async (req, res) => {
+  try {
+    const residence = await CalendrierService.residencePartenaire(req.params.id);
+    const calendrier = await CalendrierService.ajouter(residence, req.body || {});
+    res.status(201).json({ success: true, data: { calendrier, ...(await etatCalendriers(req, residence)) } });
+  } catch (error) {
+    gererErreur(res, error, 'lors de l\'ajout du calendrier');
+  }
+});
+
+router.post('/residences/:id/calendriers/lien', async (req, res) => {
+  try {
+    const residence = await CalendrierService.residencePartenaire(req.params.id);
+    await CalendrierService.jeton(residence, { nouveau: true });
+    res.json({ success: true, data: await etatCalendriers(req, await CalendrierService.residencePartenaire(req.params.id)) });
+  } catch (error) {
+    gererErreur(res, error, 'lors du changement de lien');
+  }
+});
+
+router.post('/residences/:id/calendriers/:cid/synchroniser', async (req, res) => {
+  try {
+    const residence = await CalendrierService.residencePartenaire(req.params.id);
+    await CalendrierService.synchroniser(await CalendrierService.trouver(residence, req.params.cid));
+    res.json({ success: true, data: await etatCalendriers(req, residence) });
+  } catch (error) {
+    gererErreur(res, error, 'lors de la synchronisation');
+  }
+});
+
+router.delete('/residences/:id/calendriers/:cid', async (req, res) => {
+  try {
+    const residence = await CalendrierService.residencePartenaire(req.params.id);
+    await CalendrierService.supprimer(residence, req.params.cid);
+    res.json({ success: true, data: await etatCalendriers(req, residence) });
+  } catch (error) {
+    gererErreur(res, error, 'lors de la suppression du calendrier');
+  }
+});
+
+router.get('/indisponibilites', async (req, res) => {
+  try {
+    const jour = /^\d{4}-\d{2}-\d{2}$/;
+    const { debut, fin } = req.query;
+    if (!jour.test(String(debut)) || !jour.test(String(fin))) return res.status(400).json({ success: false, message: 'Période invalide' });
+    res.json({ success: true, data: await CalendrierService.periodesEntreprise(String(debut), String(fin)) });
+  } catch (error) {
+    gererErreur(res, error, 'lors de la lecture des indisponibilités');
   }
 });
 

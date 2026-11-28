@@ -522,6 +522,7 @@ class ReservationService {
       this.envoyerRappelsVeille().catch(e => console.error('⚠️ Rappels de la veille :', e.message));
       require('./AlerteService').verifier({ emails: this.emailService }).catch(e => console.error('⚠️ Alertes de disponibilité :', e.message));
       require('./ResumeService').envoyer({ emails: this.emailService }).catch(e => console.error('⚠️ Résumés de la semaine :', e.message));
+      require('./CalendrierService').synchroniserTout().catch(e => console.error('⚠️ Calendriers externes :', e.message));
     };
     lancer();
     this.minuterieRappels = setInterval(lancer, intervalleMs);
@@ -541,8 +542,10 @@ class ReservationService {
       'dates.arrivee': { $lt: String(dateDepart) },
       'dates.depart': { $gt: String(dateArrivee) },
     });
+    if (conflit) return false;
 
-    return !conflit;
+    // Nuits réservées sur une autre plateforme (calendriers iCal synchronisés)
+    return !(await require('./CalendrierService').bloquee(residenceId, dateArrivee, dateDepart));
   }
 
   /** Identifiants des résidences libres sur la période (hors maintenance et dates déjà prises). */
@@ -552,7 +555,8 @@ class ReservationService {
       'dates.arrivee': { $lt: String(dateDepart) },
       'dates.depart': { $gt: String(dateArrivee) },
     });
-    const prises = new Set(occupees.map(Number));
+    const bloquees = await require('./CalendrierService').residencesBloquees(dateArrivee, dateDepart);
+    const prises = new Set([...occupees, ...bloquees].map(Number));
     const residences = await ResidenceService.getAllResidences();
     const ids = [];
     for (const r of residences) {

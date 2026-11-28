@@ -98,6 +98,13 @@ Les statuts « Réservé » / « Occupé » des résidences se calculent automat
 - Changer les conditions : modifier `client/src/pages/Legal.js` et, si le changement est important, la date de version dans ce fichier **et** dans `backend/services/Conditions.js`.
 - Les textes sont une base de travail : à faire relire par un juriste avant l'ouverture au public.
 
+### Synchronisation des calendriers (Airbnb, Booking…)
+- Dans **Calendrier**, en ouvrant une résidence : « Synchroniser avec Airbnb, Booking… ».
+- **Export** : un lien secret `…/api/calendrier/<jeton>.ics` par résidence, à coller dans Airbnb ou Booking ; leurs calendriers bloquent alors les séjours BABI (confirmés et demandes en cours). Aucune donnée personnelle dans le fichier. Le lien peut être remplacé (l'ancien cesse de fonctionner).
+- **Import** : jusqu'à 5 liens iCal par résidence ; les nuits réservées ailleurs deviennent indisponibles sur BABI (réservation refusée, résidence absente de la recherche par dates) et apparaissent hachurées dans le calendrier. Relus chaque heure, ou à la demande ; une double réservation déjà existante est signalée.
+- Sécurité : liens https uniquement, adresses internes refusées (y compris après redirection), 10 s et 2 Mo au maximum.
+- Collections `calendriers_externes`, `indisponibilites`, `calendrier_exports`.
+
 ### Messagerie voyageur ↔ partenaire
 - Une conversation par réservation, de la demande jusqu'à 30 jours après le départ. Le voyageur écrit depuis « Mes réservations » (« Écrire au partenaire »), le partenaire depuis **Messages** dans son espace (ou le bouton « Message » d'une réservation).
 - Pastilles de messages non lus (menu du partenaire, carte de la réservation du voyageur), accusé de lecture, rafraîchissement automatique.
