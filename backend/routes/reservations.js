@@ -6,6 +6,7 @@ const { cleLimite } = require('../middleware/clientIp');
 const requireAdmin = require('../middleware/requireAdmin');
 const AuthService = require('../services/AuthService');
 const ClientService = require('../services/ClientService');
+const Conditions = require('../services/Conditions');
 
 // Compte du Service client connecté (en-tête « Authorization: Bearer <session> »), sinon null
 async function sessionClient(req) {
@@ -39,6 +40,7 @@ function validerReservation(corps) {
   if (![c.residenceId, c.nombrePersonnes].every(v => Number.isInteger(Number(v)) && String(v).trim() !== '')) return 'Résidence ou nombre de personnes invalide';
   if (Number(c.residenceId) < 1 || Number(c.nombrePersonnes) < 1 || Number(c.nombrePersonnes) > 50) return 'Résidence ou nombre de personnes invalide';
   if (!texte(c.nom, 80) || !texte(c.prenom, 80)) return 'Nom et prénom obligatoires (80 caractères maximum)';
+  if (!Conditions.acceptees(c)) return Conditions.MESSAGE;
   if (typeof c.email !== 'string' || c.email.length > 120 || !EMAIL.test(c.email.trim())) return 'Adresse email invalide';
   if (typeof c.telephone !== 'string' || !TELEPHONE.test(c.telephone.trim())) return 'Numéro de téléphone invalide';
   if (typeof c.dateArrivee !== 'string' || typeof c.dateDepart !== 'string' || !DATE.test(c.dateArrivee) || !DATE.test(c.dateDepart)) return 'Dates invalides (format AAAA-MM-JJ)';
@@ -82,7 +84,8 @@ router.post('/', reservationLimiter, async (req, res) => {
       dateArrivee,
       dateDepart,
       nombrePersonnes: Number(nombrePersonnes),
-      notes: typeof notes === 'string' ? notes.trim() : ''
+      notes: typeof notes === 'string' ? notes.trim() : '',
+      conditions: Conditions.trace(),
     });
 
     if (resultat.success) {

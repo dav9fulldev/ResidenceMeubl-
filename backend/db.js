@@ -28,6 +28,7 @@ async function connect(uri = process.env.MONGODB_URI, dbName = process.env.MONGO
     db.collection('statistiques_residences').createIndex({ residenceId: 1, jour: 1 }),
     db.collection('avis').createIndex({ residenceId: 1, creeLe: -1 }),
     db.collection('avis').createIndex({ entrepriseId: 1, creeLe: -1 }),
+    db.collection('incidents').createIndex({ derniereFois: -1 }),
     db.collection('reservations').createIndex({ 'client.email': 1 }),
     db.collection('utilisateurs').createIndex({ entrepriseId: 1 }),
     db.collection('verifications').createIndex({ statut: 1, soumiseLe: 1 }),
@@ -105,10 +106,22 @@ function bucket(name) {
   return new GridFSBucket(db, { bucketName: name });
 }
 
+/** Vérifie que la base répond (route /health). */
+async function ping() {
+  if (!db) throw new Error('Base de données non connectée');
+  await db.command({ ping: 1 }, { timeoutMS: 3000 });
+}
+
+/** Base courante (sauvegarde : liste des collections). */
+function base() {
+  if (!db) throw new Error('Base de données non connectée');
+  return db;
+}
+
 async function close() {
   if (client) await client.close();
   client = null;
   db = null;
 }
 
-module.exports = { connect, close, collection, bucket, nextId, transaction };
+module.exports = { connect, close, collection, bucket, nextId, transaction, ping, base };

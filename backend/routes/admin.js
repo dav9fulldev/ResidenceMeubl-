@@ -166,6 +166,18 @@ router.get('/plateforme/apercu', superAdmin, async (req, res) => {
 });
 
 /**
+ * @route   GET /api/admin/plateforme/incidents
+ * @desc    Erreurs serveur récentes (voir services/Surveillance.js), sans la pile d'appels
+ */
+router.get('/plateforme/incidents', superAdmin, async (req, res) => {
+  try {
+    res.json({ success: true, data: await require('../services/Surveillance').recents(30) });
+  } catch (error) {
+    gererErreur(res, error, 'lors de la lecture des incidents');
+  }
+});
+
+/**
  * @route   POST /api/admin/plateforme/transfert
  * @desc    Confie les résidences et réservations de la plateforme à « BABI RESIDENCE Gestion »
  * @body    { prenom, nom, email, telephone, motDePasse }  (compte du responsable)

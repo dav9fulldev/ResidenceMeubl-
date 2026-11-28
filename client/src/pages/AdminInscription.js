@@ -13,7 +13,7 @@ const MIN_MDP = 10;
 const AdminInscription = () => {
   const navigate = useNavigate();
   const { connectWithToken, isAdmin } = useResidences();
-  const [f, setF] = useState({ entreprise: '', prenom: '', nom: '', email: '', telephone: '', motDePasse: '', confirmation: '' });
+  const [f, setF] = useState({ entreprise: '', prenom: '', nom: '', email: '', telephone: '', motDePasse: '', confirmation: '', accepteConditions: false });
   const [voir, setVoir] = useState(false);
   const [erreur, setErreur] = useState('');
   const [enCours, setEnCours] = useState(false);
@@ -28,6 +28,7 @@ const AdminInscription = () => {
     e.preventDefault();
     if (f.motDePasse.length < MIN_MDP) return setErreur(`Le mot de passe doit contenir au moins ${MIN_MDP} caractères.`);
     if (f.motDePasse !== f.confirmation) return setErreur('Les deux mots de passe ne sont pas identiques.');
+    if (!f.accepteConditions) return setErreur('Veuillez accepter les conditions générales et la politique de confidentialité.');
     setEnCours(true);
     try {
       const { confirmation, ...corps } = f;
@@ -106,6 +107,12 @@ const AdminInscription = () => {
               <label htmlFor="ins-confirmation">Confirmer le mot de passe</label>
               <input id="ins-confirmation" name="confirmation" type={voir ? 'text' : 'password'} value={f.confirmation} onChange={champ} required autoComplete="new-password" />
             </div>
+
+            <label className="case-conditions">
+              <input type="checkbox" checked={f.accepteConditions} required
+                onChange={(e) => { setF(v => ({ ...v, accepteConditions: e.target.checked })); setErreur(''); }} />
+              <span>J'accepte les <a href="/conditions" target="_blank" rel="noopener noreferrer">conditions générales</a> (dont les conditions propres aux partenaires) et la <a href="/confidentialite" target="_blank" rel="noopener noreferrer">politique de confidentialité</a>.</span>
+            </label>
 
             <button type="submit" className="btn btn-primary btn-login" disabled={enCours}>
               {enCours ? 'Création du compte…' : 'Créer mon compte'}

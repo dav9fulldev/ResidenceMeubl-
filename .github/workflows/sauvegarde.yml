@@ -1,0 +1,76 @@
+name: Sauvegarde de la base
+
+# Chaque nuit : copie chiffrée de toute la base MongoDB (photos et justificatifs compris),
+# conservée 30 jours comme « artefact » de cette tâche (onglet Actions → Sauvegarde de la base).
+# Le dépôt est public : le fichier est chiffré (AES-256-GCM) avec la phrase secrète SAUVEGARDE_CLE,
+# sans laquelle il est illisible. Restauration : backend/scripts/restaurer.js (voir README).
+#
+# Secrets du dépôt (Settings → Secrets and variables → Actions) :
+#   MONGODB_URI     adresse de connexion à la base de production
+#   MONGODB_DB      nom de la base (facultatif, défaut « sankofart »)
+#   SAUVEGARDE_CLE  phrase secrète (20 caractères minimum), gardée aussi dans un gestionnaire de mots de passe
+on:
+  schedule:
+    - cron: '30 2 * * *'   # chaque nuit à 2 h 30 (heure d'Abidjan = UTC)
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: sauvegarde
+  cancel-in-progress: false
+
+jobs:
+  sauvegarde:
+    name: Sauvegarde chiffrée
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - name: Secrets présents ?
+        id: secrets
+        working-directory: .
+        env:
+          MONGODB_URI: ${{ secrets.MONGODB_URI }}
+          SAUVEGARDE_CLE: ${{ secrets.SAUVEGARDE_CLE }}
+        run: |
+          if [ -z "$MONGODB_URI" ] || [ -z "$SAUVEGARDE_CLE" ]; then
+            echo "::warning::Secrets MONGODB_URI et/ou SAUVEGARDE_CLE absents : aucune sauvegarde (voir README, « Sauvegardes »)."
+            echo "pret=non" >> "$GITHUB_OUTPUT"
+          else
+            echo "pret=oui" >> "$GITHUB_OUTPUT"
+          fi
+
+      - uses: actions/checkout@v7
+        if: steps.secrets.outputs.pret == 'oui'
+
+      - uses: actions/setup-node@v7
+        if: steps.secrets.outputs.pret == 'oui'
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: backend/package-lock.json
+
+      - run: npm ci --omit=dev
+        if: steps.secrets.outputs.pret == 'oui'
+
+      - name: Sauvegarde
+        if: steps.secrets.outputs.pret == 'oui'
+        env:
+          MONGODB_URI: ${{ secrets.MONGODB_URI }}
+          MONGODB_DB: ${{ secrets.MONGODB_DB }}
+          SAUVEGARDE_CLE: ${{ secrets.SAUVEGARDE_CLE }}
+        run: node scripts/sauvegarde.js --sortie ../sauvegardes
+
+      - name: Conservation (30 jours)
+        if: steps.secrets.outputs.pret == 'oui'
+        uses: actions/upload-artifact@v7
+        with:
+          name: sauvegarde-${{ github.run_number }}
+          path: sauvegardes/*.sauvegarde
+          retention-days: 30
+          if-no-files-found: error
+          compression-level: 0

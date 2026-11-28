@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import {
-  FaBuilding, FaAddressBook, FaCoins, FaEnvelope, FaCreditCard, FaSave, FaCheckCircle, FaExclamationTriangle, FaUserLock,
+  FaBuilding, FaAddressBook, FaCoins, FaEnvelope, FaCreditCard, FaSave, FaCheckCircle, FaExclamationTriangle, FaUserLock, FaBalanceScale,
 } from 'react-icons/fa';
 import { useResidences } from '../context/ResidencesContext';
 import { useCompte } from '../context/CompteContext';
@@ -14,6 +14,7 @@ const CATEGORIES_TOUTES = [
   { cle: 'etablissement', icone: <FaBuilding />, titre: 'Entreprise', resume: 'Nom affiché aux clients', pour: ['entreprise'] },
   { cle: 'coordonnees', icone: <FaAddressBook />, titre: 'Coordonnées et réseaux', resume: 'Pied de page du site, réseaux sociaux', pour: ['plateforme'] },
   { cle: 'coordonnees', icone: <FaAddressBook />, titre: 'Coordonnées', resume: 'Téléphone, WhatsApp, email, adresse', pour: ['entreprise'] },
+  { cle: 'legal', icone: <FaBalanceScale />, titre: 'Informations légales', resume: 'Mentions légales, conditions, confidentialité', pour: ['plateforme'] },
   { cle: 'remboursements', icone: <FaCoins />, titre: 'Acompte et remboursements', resume: 'Montant de l\'acompte, règles d\'annulation', pour: ['entreprise'] },
   { cle: 'emails', icone: <FaEnvelope />, titre: 'Emails', resume: 'Destinataire des alertes', pour: ['plateforme', 'entreprise'] },
   { cle: 'paiement', icone: <FaCreditCard />, titre: 'Moyens de paiement', resume: 'PI-SPI, GeniusPay…', pour: ['plateforme'] },
@@ -29,6 +30,18 @@ const CHAMPS_ACOMPTE = [
 
 const CLES_ETAB_PLATEFORME = ['nom', 'slogan'];
 const CLES_COORD_PLATEFORME = ['telephone', 'whatsapp', 'email', 'adresse', 'facebook', 'instagram', 'tiktok', 'x'];
+const CHAMPS_LEGAUX = [
+  { cle: 'raisonSociale', label: 'Raison sociale', aide: 'Ex. SimplTech Group' },
+  { cle: 'formeJuridique', label: 'Forme juridique', aide: 'SARL, SAS, SA…' },
+  { cle: 'capitalSocial', label: 'Capital social', aide: 'Ex. 1 000 000 FCFA' },
+  { cle: 'rccm', label: 'N° RCCM', aide: 'Registre du commerce' },
+  { cle: 'compteContribuable', label: 'N° de compte contribuable (NCC)' },
+  { cle: 'siegeSocial', label: 'Siège social', aide: 'Adresse complète' },
+  { cle: 'directeurPublication', label: 'Directeur de la publication', aide: 'Nom et fonction' },
+  { cle: 'declarationDonnees', label: 'Déclaration ARTCI', aide: 'N° de récépissé ou d\'autorisation (données personnelles)' },
+  { cle: 'emailDonnees', label: 'Email « données personnelles »', aide: 'Pour les demandes d\'accès ou de suppression ; à défaut, l\'email de contact', type: 'email' },
+];
+const CLES_LEGALES = CHAMPS_LEGAUX.map(c => c.cle);
 const CLES_ETAB_ENTREPRISE = ['nom'];
 const CLES_COORD_ENTREPRISE = ['telephone', 'whatsapp', 'email', 'adresse'];
 const fcfa = (n) => `${Math.round(n).toLocaleString('fr-FR')} FCFA`;
@@ -183,6 +196,22 @@ const AdminSettingsPage = () => {
               </div>
               </>}
               {bouton(modifie(etab, etabInitial, CLES_COORD))}
+            </form>
+          )}
+
+          {categorie === 'legal' && etab && (
+            <form className="params-form" onSubmit={(e) => { e.preventDefault(); sauverEtab(CLES_LEGALES); }}>
+              <p className="params-note">Affichées dans les pages <a href="/mentions-legales" target="_blank" rel="noopener noreferrer">Mentions légales</a>, <a href="/conditions" target="_blank" rel="noopener noreferrer">Conditions générales</a> et <a href="/confidentialite" target="_blank" rel="noopener noreferrer">Confidentialité</a>. Un champ vide n'est pas affiché.</p>
+              <div className="params-grille">
+                {CHAMPS_LEGAUX.map(c => (
+                  <div key={c.cle} className="params-champ">
+                    <label htmlFor={`f-${c.cle}`}>{c.label}</label>
+                    {champ(c.cle, { type: c.type || 'text', maxLength: 200 })}
+                    {c.aide && <p>{c.aide}</p>}
+                  </div>
+                ))}
+              </div>
+              {bouton(modifie(etab, etabInitial, CLES_LEGALES))}
             </form>
           )}
 

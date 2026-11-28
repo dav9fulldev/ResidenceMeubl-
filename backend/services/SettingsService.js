@@ -25,6 +25,16 @@ const TEXTES = {
   instagram: { defaut: '', max: 200, type: 'url' },
   tiktok: { defaut: '', max: 200, type: 'url' },
   x: { defaut: '', max: 200, type: 'url' },
+  // Informations légales de l'éditeur du site (mentions légales, conditions, confidentialité)
+  raisonSociale: { defaut: '', max: 120 },
+  formeJuridique: { defaut: '', max: 60 },
+  capitalSocial: { defaut: '', max: 60 },
+  rccm: { defaut: '', max: 60 },
+  compteContribuable: { defaut: '', max: 40 },
+  siegeSocial: { defaut: '', max: 200 },
+  directeurPublication: { defaut: '', max: 120 },
+  declarationDonnees: { defaut: '', max: 120 },
+  emailDonnees: { defaut: '', max: 120, type: 'email' },
   // Privé : destinataire des alertes (nouvelle réservation, annulation…)
   emailNotifications: { defaut: '', max: 120, type: 'email', prive: true },
 };

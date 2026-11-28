@@ -85,6 +85,11 @@ const Footer = () => {
 
         <div className="footer-bottom">
           <p>&copy; {new Date().getFullYear()} {etab.nom}. Tous droits réservés.</p>
+          <nav className="footer-legal" aria-label="Informations légales">
+            <Link to="/conditions">Conditions générales</Link>
+            <Link to="/confidentialite">Confidentialité</Link>
+            <Link to="/mentions-legales">Mentions légales</Link>
+          </nav>
           <p>Paiements sécurisés : Mobile Money, carte bancaire, PI-SPI</p>
         </div>
       </div>

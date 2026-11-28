@@ -67,3 +67,7 @@
 .clients-detail td { background: var(--surface); }
 .clients-detail ul { margin: 0 0 6px; padding-left: 18px; display: grid; gap: 4px; }
 .sr-seul { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
+
+.plat-incidents { margin-top: 18px; }
+.plat-incidents h2 { display: flex; align-items: center; gap: 8px; font-size: 1.05rem; margin: 0 0 10px; }
+.plat-incidents td:nth-child(2) { overflow-wrap: anywhere; min-width: 220px; }

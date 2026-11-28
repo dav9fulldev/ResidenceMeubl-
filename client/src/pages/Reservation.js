@@ -367,6 +367,12 @@ const Reservation = () => {
                     ? <>Après confirmation, vous réglez un acompte de {pctAcompte} % en ligne ({moyensTexte}). En cas d'annulation, il est remboursé en entier dans les {regles?.integralJours ?? 5} jours suivant le paiement{Number(regles?.remboursementPourcentage) > 0 ? `, puis à ${regles.remboursementPourcentage} %` : ''}, et plus du tout à moins de {regles?.avantArriveeJours ?? 3} jours de l'arrivée.</>
                     : <>Après confirmation, les modalités de paiement vous sont communiquées par {conditions?.nom || 'l\'établissement'}.</>}</p>
                 </div>
+                <label className="case-conditions">
+                  <input type="checkbox" aria-invalid={Boolean(errors.accepteConditions)}
+                    {...register('accepteConditions', { required: 'Veuillez accepter les conditions pour envoyer votre demande' })} />
+                  <span>J'accepte les <Link to="/conditions" target="_blank" rel="noopener noreferrer">conditions générales</Link> et la <Link to="/confidentialite" target="_blank" rel="noopener noreferrer">politique de confidentialité</Link>.</span>
+                </label>
+                {errors.accepteConditions && <span className="error-message" role="alert">{errors.accepteConditions.message}</span>}
               </fieldset>
             )}
 

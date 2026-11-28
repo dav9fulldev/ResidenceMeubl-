@@ -425,3 +425,27 @@ h1, h2,
 
 @keyframes page-tourne { to { transform: rotate(360deg); } }
 @media (prefers-reduced-motion: reduce) { .page-chargement-rond { animation: none; } }
+
+/* Case « J'accepte les conditions » (réservation, inscription) */
+.case-conditions {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+  font-size: 0.92rem;
+  line-height: 1.5;
+  margin: 16px 0 4px;
+  cursor: pointer;
+}
+
+.case-conditions input {
+  margin-top: 3px;
+  width: 18px;
+  height: 18px;
+  flex-shrink: 0;
+  accent-color: var(--green-deep);
+}
+
+.case-conditions a {
+  color: var(--gold-ink);
+  text-decoration: underline;
+}

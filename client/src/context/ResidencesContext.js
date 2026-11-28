@@ -99,6 +99,7 @@ export const ResidencesProvider = ({ children }) => {
         dateDepart: data.departureDate,
         nombrePersonnes: Number(data.guests),
         notes: data.specialRequests || '',
+        accepteConditions: data.accepteConditions === true,
         voyageur: data.pourAutrui
           ? { prenom: data.voyageurPrenom, nom: data.voyageurNom, telephone: data.voyageurTelephone }
           : undefined,
