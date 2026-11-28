@@ -20,6 +20,21 @@
   background: var(--sidebar-bg);
   color: rgba(255, 255, 255, 0.92);
   z-index: 50;
+  /* Menu plus haut que l'écran : la barre défile (sans faire défiler la page derrière) */
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(255, 255, 255, 0.25) transparent;
+}
+
+.admin-sidebar::-webkit-scrollbar { width: 6px; }
+.admin-sidebar::-webkit-scrollbar-thumb { background: rgba(255, 255, 255, 0.25); border-radius: 3px; }
+
+/* Écrans peu hauts (portables) : menu plus compact */
+@media (min-width: 901px) and (max-height: 860px) {
+  .admin-sidebar { gap: 16px; padding-top: 20px; }
+  .admin-nav-link { padding-top: 8px !important; padding-bottom: 8px !important; }
+  .admin-nav-section { margin-top: 8px !important; }
 }
 
 .admin-brand {
