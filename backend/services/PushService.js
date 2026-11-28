@@ -50,8 +50,8 @@ const PushService = {
     }
     const _id = crypto.createHash('sha256').update(endpoint).digest('hex');
     await this.abonnements.updateOne(
-      { _id },
-      { $set: { utilisateurId, entrepriseId, abonnement: { endpoint, keys: { p256dh, auth } }, agent: String(agent).slice(0, 200), majLe: new Date() }, $setOnInsert: { creeLe: new Date() } },
+      { _id: { $eq: _id } },
+      { $set: { utilisateurId: String(utilisateurId), entrepriseId: String(entrepriseId), abonnement: { endpoint, keys: { p256dh, auth } }, agent: String(agent).slice(0, 200), majLe: new Date() }, $setOnInsert: { creeLe: new Date() } },
       { upsert: true }
     );
     return _id;
@@ -59,11 +59,16 @@ const PushService = {
 
   async desabonner(utilisateurId, endpoint) {
     const _id = crypto.createHash('sha256').update(String(endpoint || '')).digest('hex');
-    await this.abonnements.deleteOne({ _id, utilisateurId });
+    await this.abonnements.deleteOne({ _id: { $eq: _id }, utilisateurId: { $eq: String(utilisateurId) } });
   },
 
   async nombre(utilisateurId) {
-    return this.abonnements.countDocuments({ utilisateurId });
+    return this.abonnements.countDocuments({ utilisateurId: { $eq: String(utilisateurId) } });
+  },
+
+  /** Appareils d'un compte. */
+  async appareils(utilisateurId) {
+    return this.abonnements.find({ utilisateurId: { $eq: String(utilisateurId) } }).toArray();
   },
 
   /** Envoie une notification à des abonnements. Retourne le nombre d'envois réussis. */
@@ -89,7 +94,7 @@ const PushService = {
   async notifierEntreprise(entrepriseId, message) {
     try {
       if (process.env.NODE_ENV === 'test' && !this.actifEnTest) return 0;
-      const liste = await this.abonnements.find({ entrepriseId: String(entrepriseId) }).toArray();
+      const liste = await this.abonnements.find({ entrepriseId: { $eq: String(entrepriseId) } }).toArray();
       return await this.envoyer(liste, message);
     } catch (e) {
       process.stderr.write(`⚠️ Notifications : ${e.message}\n`);

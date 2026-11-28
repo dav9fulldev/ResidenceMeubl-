@@ -1,6 +1,7 @@
 const crypto = require('crypto');
 const dns = require('dns').promises;
 const net = require('net');
+const https = require('https');
 const db = require('../db');
 const Tenant = require('./Tenant');
 
@@ -127,32 +128,69 @@ async function verifierUrl(brute) {
   return url;
 }
 
+/**
+ * Résolution DNS contrôlée au moment même de la connexion : une adresse interne est refusée
+ * même si le nom change de réponse entre la vérification et la requête (« DNS rebinding »).
+ */
+function lookupSur(hote, options, rappel) {
+  dns.lookup(hote, { ...options, all: true }).then((adresses) => {
+    const publiques = adresses.filter(a => !adresseInterne(a.address));
+    if (!adresses.length || publiques.length !== adresses.length) {
+      const e = new ErreurCalendrier('Ce lien n\'est pas autorisé');
+      e.code = 'EADRESSEINTERNE';
+      return rappel(e);
+    }
+    return options?.all ? rappel(null, publiques) : rappel(null, publiques[0].address, publiques[0].family);
+  }, rappel);
+}
+
+/** Une requête GET https vers une adresse publique, sans suivre les redirections. */
+function requeteHttps(url) {
+  return new Promise((resoudre, rejeter) => {
+    const hote = url.hostname.replace(/^\[|\]$/g, '');
+    if (net.isIP(hote) && adresseInterne(hote)) return rejeter(new ErreurCalendrier('Ce lien n\'est pas autorisé'));
+    const req = https.request({
+      protocol: 'https:',
+      hostname: hote,
+      port: url.port || 443,
+      path: `${url.pathname}${url.search}`,
+      method: 'GET',
+      lookup: lookupSur,
+      headers: { Accept: 'text/calendar, text/plain;q=0.9, */*;q=0.5', 'User-Agent': 'BABI-RESIDENCE-Calendrier/1.0' },
+      timeout: DELAI_MS,
+    }, (reponse) => {
+      const statut = reponse.statusCode;
+      if ([301, 302, 303, 307, 308].includes(statut)) {
+        reponse.resume();
+        return resoudre({ redirection: reponse.headers.location || null });
+      }
+      if (statut < 200 || statut >= 300) {
+        reponse.resume();
+        return rejeter(new ErreurCalendrier(`La plateforme a répondu ${statut} : vérifiez le lien`));
+      }
+      const morceaux = [];
+      let taille = 0;
+      reponse.on('data', (morceau) => {
+        taille += morceau.length;
+        if (taille > MAX_OCTETS) { reponse.destroy(); rejeter(new ErreurCalendrier('Calendrier trop volumineux')); return; }
+        morceaux.push(morceau);
+      });
+      reponse.on('end', () => resoudre({ texte: Buffer.concat(morceaux).toString('utf8') }));
+      reponse.on('error', rejeter);
+    });
+    req.on('timeout', () => req.destroy(Object.assign(new Error('Délai dépassé'), { name: 'TimeoutError' })));
+    req.on('error', (e) => rejeter(e instanceof ErreurCalendrier ? e : (e.code === 'EADRESSEINTERNE' ? new ErreurCalendrier('Ce lien n\'est pas autorisé') : e)));
+    req.end();
+  });
+}
+
 async function telechargerSur(brute) {
   let url = await verifierUrl(brute);
   for (let sauts = 0; sauts <= 3; sauts += 1) {
-    const reponse = await fetch(url, {
-      redirect: 'manual',
-      headers: { Accept: 'text/calendar, text/plain;q=0.9, */*;q=0.5', 'User-Agent': 'BABI-RESIDENCE-Calendrier/1.0' },
-      signal: AbortSignal.timeout(DELAI_MS),
-    });
-    if ([301, 302, 303, 307, 308].includes(reponse.status)) {
-      const suivant = reponse.headers.get('location');
-      if (!suivant) break;
-      url = await verifierUrl(new URL(suivant, url).toString());
-      continue;
-    }
-    if (!reponse.ok) throw new ErreurCalendrier(`La plateforme a répondu ${reponse.status} : vérifiez le lien`);
-    const lecteur = reponse.body.getReader();
-    const morceaux = [];
-    let taille = 0;
-    for (;;) {
-      const { done, value } = await lecteur.read();
-      if (done) break;
-      taille += value.length;
-      if (taille > MAX_OCTETS) { lecteur.cancel().catch(() => {}); throw new ErreurCalendrier('Calendrier trop volumineux'); }
-      morceaux.push(value);
-    }
-    return Buffer.concat(morceaux).toString('utf8');
+    const { redirection, texte } = await requeteHttps(url);
+    if (texte !== undefined) return texte;
+    if (!redirection) break;
+    url = await verifierUrl(new URL(redirection, url).toString());
   }
   throw new ErreurCalendrier('Trop de redirections');
 }
@@ -172,6 +210,7 @@ const CalendrierService = {
   adresseInterne,
   verifierUrl,
   telecharger: telechargerSur, // remplaçable dans les tests
+  _requete: requeteHttps, // requête seule, sans la vérification préalable (tests)
 
   get calendriers() { return db.collection('calendriers_externes'); },
   get indisponibilites() { return db.collection('indisponibilites'); },

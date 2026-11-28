@@ -298,7 +298,7 @@ router.delete('/notifications', async (req, res) => {
 router.post('/notifications/test', async (req, res) => {
   if (!compteGestionnaire(req, res)) return;
   try {
-    const liste = await PushService.abonnements.find({ utilisateurId: req.admin.uid }).toArray();
+    const liste = await PushService.appareils(req.admin.uid);
     const envoyes = await PushService.envoyer(liste, { titre: 'Notifications activées', corps: 'Vous serez prévenu ici des nouvelles réservations et des messages.', url: '/admin/dashboard', tag: 'test' });
     res.json({ success: true, data: { envoyes } });
   } catch (error) {

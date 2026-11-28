@@ -3175,6 +3175,8 @@ test('calendriers iCal : import Airbnb/Booking (dates bloquées, conflits), expo
     assert.match(r.body.message, /pas autorisé/);
   }
   assert.ok(Calendrier.adresseInterne('::ffff:127.0.0.1'));
+  // Contrôle à la connexion (protège même si le nom change de réponse après la vérification)
+  await assert.rejects(Calendrier._requete(new URL('https://localhost:9/cal.ics')), /pas autorisé/);
   assert.ok(!Calendrier.adresseInterne('52.95.110.1'));
 
   // Import (téléchargement simulé ; l'adresse publique est vérifiée normalement)
