@@ -1,4 +1,5 @@
 import { useEffect } from 'react';
+import useLangue, { t } from '../i18n';
 
 const NOM = 'BABI RESIDENCE';
 const DESCRIPTION_DEFAUT = "Résidences meublées à Abidjan : appartements et villas vérifiés, réservation en ligne et paiement de l'acompte sécurisé (Mobile Money, carte, PI-SPI).";
@@ -15,11 +16,12 @@ const balise = (selecteur, creer) => {
  *   useSeo({ titre: 'Nos résidences', description: '…', donnees: { '@type': … } })
  */
 export default function useSeo({ titre, description, donnees = null, indexer = true } = {}) {
+  const { langue } = useLangue();
   const json = donnees ? JSON.stringify(donnees) : '';
   useEffect(() => {
-    document.title = titre ? `${titre} · ${NOM}` : `${NOM} – Résidences meublées à Abidjan`;
+    document.title = titre ? `${titre} · ${NOM}` : `${NOM} – ${t('Résidences meublées à Abidjan')}`;
     balise('meta[name="description"]', () => Object.assign(document.createElement('meta'), { name: 'description' }))
-      .setAttribute('content', description || DESCRIPTION_DEFAUT);
+      .setAttribute('content', description || t(DESCRIPTION_DEFAUT));
     balise('link[rel="canonical"]', () => Object.assign(document.createElement('link'), { rel: 'canonical' }))
       .setAttribute('href', `${window.location.origin}${window.location.pathname}`);
     const robots = balise('meta[name="robots"]', () => Object.assign(document.createElement('meta'), { name: 'robots' }));
@@ -34,5 +36,5 @@ export default function useSeo({ titre, description, donnees = null, indexer = t
       document.head.appendChild(script);
     }
     return () => { if (script) script.remove(); };
-  }, [titre, description, json, indexer]);
+  }, [titre, description, json, indexer, langue]);
 }

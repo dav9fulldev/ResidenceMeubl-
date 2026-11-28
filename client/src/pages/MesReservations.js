@@ -9,18 +9,19 @@ import './MesReservations.css';
 import useSeo from '../hooks/useSeo';
 import Conversation from '../components/Conversation';
 import FactureReservation from '../components/FactureReservation';
+import useLangue, { t, locale } from '../i18n';
 
-const fcfa = (n) => `${Number(n).toLocaleString('fr-FR')} FCFA`;
-const dateCourte = (d) => new Date(d).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long' });
+const fcfa = (n) => `${Number(n).toLocaleString(locale())} FCFA`;
+const dateCourte = (d) => new Date(d).toLocaleDateString(locale(), { day: 'numeric', month: 'long' });
 
 // Conditions de remboursement de l'acompte, par paliers, avec les dates de la réservation
 function texteConditions(p) {
   const maintenant = new Date();
-  if (!p.remboursable) return 'Non remboursable en cas d\'annulation désormais.';
+  if (!p.remboursable) return t('Non remboursable en cas d\'annulation désormais.');
   const parts = [];
-  if (maintenant < new Date(p.limiteIntegral)) parts.push(`remboursé en entier si vous annulez avant le ${dateCourte(p.limiteIntegral)}`);
-  if (p.paliers) parts.push(`${fcfa(p.montantPartiel)} (${p.pourcentagePartiel} %) remboursés jusqu'au ${dateCourte(p.limite)}`);
-  return `En cas d'annulation : ${parts.join(', puis ')}.`;
+  if (maintenant < new Date(p.limiteIntegral)) parts.push(t('remboursé en entier si vous annulez avant le {date}', { date: dateCourte(p.limiteIntegral) }));
+  if (p.paliers) parts.push(t('{montant} ({pct} %) remboursés jusqu\'au {date}', { montant: fcfa(p.montantPartiel), pct: p.pourcentagePartiel, date: dateCourte(p.limite) }));
+  return t('En cas d\'annulation : {conditions}.', { conditions: parts.join(t(', puis ')) });
 }
 
 
@@ -30,7 +31,7 @@ const STATUTS = {
   annulee: { texte: 'Annulée', classe: 'annulee' },
 };
 
-const formatDate = (d) => (d ? new Date(d).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', year: 'numeric' }) : '—');
+const formatDate = (d) => (d ? new Date(d).toLocaleDateString(locale(), { day: 'numeric', month: 'long', year: 'numeric' }) : '—');
 
 const MIN_MDP = 8;
 
@@ -59,11 +60,12 @@ const MessagesReservation = ({ id, token, onLu }) => {
   const lu = useRef(onLu);
   lu.current = onLu;
   const surLu = useCallback(() => lu.current?.(), []);
-  return <Conversation charger={charger} envoyer={envoyer} moi="voyageur" interlocuteur="le partenaire" onLu={surLu} />;
+  return <Conversation charger={charger} envoyer={envoyer} moi="voyageur" interlocuteur={t('le partenaire')} onLu={surLu} />;
 };
 
 const MesReservations = () => {
-  useSeo({ titre: 'Mes réservations', indexer: false });
+  const { t } = useLangue();
+  useSeo({ titre: t('Mes réservations'), indexer: false });
   const location = useLocation();
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
@@ -95,8 +97,8 @@ const MesReservations = () => {
 
   const masquer = async (ids) => {
     const texte = ids
-      ? 'Retirer cette réservation de votre historique ?'
-      : 'Retirer de votre historique toutes les réservations annulées ou terminées ?';
+      ? t('Retirer cette réservation de votre historique ?')
+      : t('Retirer de votre historique toutes les réservations annulées ou terminées ?');
     if (!window.confirm(texte)) return;
     try {
       await apiRequest(API_ENDPOINTS.client.hide, { method: 'POST', token, body: ids ? { ids } : {} });
@@ -149,20 +151,20 @@ const MesReservations = () => {
     if (!reservationId || !tx) return;
     // Pas d'annulation au nettoyage : retirer les paramètres de l'adresse relance cet effet
     const actif = true;
-    setRetourPaiement({ etat: 'verif', message: 'Nous vérifions votre paiement auprès de GeniusPay…' });
+    setRetourPaiement({ etat: 'verif', message: t('Nous vérifions votre paiement auprès de GeniusPay…') });
     (async () => {
       for (let essai = 0; essai < 8 && actif; essai += 1) {
         try {
           const r = await apiRequest(`${API_ENDPOINTS.client.reservations}/${reservationId}/acompte/${tx}`, { token });
           if (r.data.statut === 'paye') {
             if (actif) setRetourPaiement({ etat: 'paye', message: r.data.objet === 'solde'
-              ? 'Solde reçu : votre séjour est entièrement réglé. Un reçu vous a été envoyé par email.'
-              : 'Acompte reçu : votre séjour est garanti. Un reçu vous a été envoyé par email.' });
+              ? t('Solde reçu : votre séjour est entièrement réglé. Un reçu vous a été envoyé par email.')
+              : t('Acompte reçu : votre séjour est garanti. Un reçu vous a été envoyé par email.') });
             charger();
             return;
           }
           if (['refuse', 'expire'].includes(r.data.statut)) {
-            if (actif) setRetourPaiement({ etat: 'echec', message: `${r.data.raison || 'Le paiement n\'a pas abouti.'} Vous pouvez réessayer depuis la réservation ci-dessous.` });
+            if (actif) setRetourPaiement({ etat: 'echec', message: `${r.data.raison || t('Le paiement n\'a pas abouti.')} ${t('Vous pouvez réessayer depuis la réservation ci-dessous.')}` });
             return;
           }
         } catch {
@@ -172,8 +174,8 @@ const MesReservations = () => {
       }
       if (actif) {
         setRetourPaiement(echecAnnonce
-          ? { etat: 'echec', message: 'Le paiement n\'a pas abouti. Vous pouvez réessayer depuis la réservation ci-dessous.' }
-          : { etat: 'attente', message: 'Paiement en cours de confirmation. Cette page se mettra à jour dès que GeniusPay l\'aura validé (vous recevrez aussi un email).' });
+          ? { etat: 'echec', message: `${t('Le paiement n\'a pas abouti.')} ${t('Vous pouvez réessayer depuis la réservation ci-dessous.')}` }
+          : { etat: 'attente', message: t('Paiement en cours de confirmation. Cette page se mettra à jour dès que GeniusPay l\'aura validé (vous recevrez aussi un email).') });
         charger();
       }
     })();
@@ -201,12 +203,12 @@ const MesReservations = () => {
       setLimitee(Boolean(moi?.limiteA));
       if (response.email) { setEmail(response.email); memoriserEmail(response.email); }
     } catch (err) {
-      if (err.status === 401) deconnexion('Votre accès a expiré. Identifiez-vous à nouveau.');
+      if (err.status === 401) deconnexion(t('Votre accès a expiré. Identifiez-vous à nouveau.'));
       else setError(err.message);
     } finally {
       setLoading(false);
     }
-  }, [token, deconnexion]);
+  }, [token, deconnexion, t]);
 
   useEffect(() => {
     charger();
@@ -238,14 +240,14 @@ const MesReservations = () => {
   const choisirMotDePasse = async (e) => {
     e.preventDefault();
     setError('');
-    if (motDePasse.length < MIN_MDP) return setError(`Le mot de passe doit contenir au moins ${MIN_MDP} caractères.`);
-    if (motDePasse !== confirmationMdp) return setError('Les deux mots de passe ne sont pas identiques.');
+    if (motDePasse.length < MIN_MDP) return setError(t('Le mot de passe doit contenir au moins {n} caractères.', { n: MIN_MDP }));
+    if (motDePasse !== confirmationMdp) return setError(t('Les deux mots de passe ne sont pas identiques.'));
     setLoading(true);
     try {
       const r = await apiRequest(API_ENDPOINTS.client.setPassword, { method: 'POST', body: { jeton: jetonMdp, motDePasse } });
       setJetonMdp(null);
       ouvrirSession(r.data);
-      setInfo('Mot de passe enregistré. Vous êtes connecté sur cet appareil.');
+      setInfo(t('Mot de passe enregistré. Vous êtes connecté sur cet appareil.'));
     } catch (err) {
       setError(err.message);
       setLoading(false);
@@ -281,7 +283,7 @@ const MesReservations = () => {
       setCancelId(null);
       setMotif('');
     } catch (err) {
-      if (err.status === 401) deconnexion('Votre accès a expiré. Identifiez-vous à nouveau.');
+      if (err.status === 401) deconnexion(t('Votre accès a expiré. Identifiez-vous à nouveau.'));
       else setError(err.message);
     } finally {
       setSending(false);
@@ -294,7 +296,7 @@ const MesReservations = () => {
       <div className="acces-mdp">
         <input id={id} type={voirMdp ? 'text' : 'password'} required value={valeur} maxLength={200}
           onChange={(e) => { setValeur(e.target.value); setError(''); }} autoComplete={autoComplete} />
-        <button type="button" onClick={() => setVoirMdp(v => !v)} aria-label={voirMdp ? 'Masquer le mot de passe' : 'Afficher le mot de passe'}>
+        <button type="button" onClick={() => setVoirMdp(v => !v)} aria-label={voirMdp ? t('Masquer le mot de passe') : t('Afficher le mot de passe')}>
           {voirMdp ? <FaEyeSlash /> : <FaEye />}
         </button>
       </div>
@@ -306,19 +308,19 @@ const MesReservations = () => {
     return (
       <div className="mes-reservations-page">
         <div className="container mes-reservations-container">
-          <h1>Choisissez votre mot de passe</h1>
+          <h1>{t('Choisissez votre mot de passe')}</h1>
           <p className="mes-reservations-intro">
-            Votre espace client a été créé lors de votre réservation. Choisissez un mot de passe pour retrouver toutes vos réservations, payer en ligne et suivre vos demandes.
+            {t('Votre espace client a été créé lors de votre réservation. Choisissez un mot de passe pour retrouver toutes vos réservations, payer en ligne et suivre vos demandes.')}
           </p>
           <form className="acces-form" onSubmit={choisirMotDePasse}>
-            {champMotDePasse('mdp-nouveau', motDePasse, setMotDePasse, 'new-password', 'Mot de passe')}
-            {champMotDePasse('mdp-confirmation', confirmationMdp, setConfirmationMdp, 'new-password', 'Confirmer le mot de passe')}
-            <p className="acces-hint">Au moins {MIN_MDP} caractères.</p>
+            {champMotDePasse('mdp-nouveau', motDePasse, setMotDePasse, 'new-password', t('Mot de passe'))}
+            {champMotDePasse('mdp-confirmation', confirmationMdp, setConfirmationMdp, 'new-password', t('Confirmer le mot de passe'))}
+            <p className="acces-hint">{t('Au moins {n} caractères.', { n: MIN_MDP })}</p>
             {error && <div className="error-message" role="alert">{error}</div>}
-            <button type="submit" className="btn btn-primary" disabled={loading}>{loading ? 'Patientez…' : 'Enregistrer et voir mes réservations'}</button>
+            <button type="submit" className="btn btn-primary" disabled={loading}>{loading ? t('Patientez…') : t('Enregistrer et voir mes réservations')}</button>
             {error && (email
-              ? <button type="button" className="btn-lien-discret" onClick={(e) => { setJetonMdp(null); recevoirLien(e); }}>Recevoir un nouveau lien à {email}</button>
-              : <p className="acces-hint">Utilisez le lien du dernier email reçu de BABI RESIDENCE.</p>)}
+              ? <button type="button" className="btn-lien-discret" onClick={(e) => { setJetonMdp(null); recevoirLien(e); }}>{t('Recevoir un nouveau lien à {email}', { email })}</button>
+              : <p className="acces-hint">{t('Utilisez le lien du dernier email reçu de BABI RESIDENCE.')}</p>)}
           </form>
         </div>
       </div>
@@ -332,12 +334,12 @@ const MesReservations = () => {
       return (
         <div className="mes-reservations-page">
           <div className="container mes-reservations-container acces-container">
-            <h1>Mes réservations</h1>
+            <h1>{t('Mes réservations')}</h1>
             <p className="mes-reservations-intro">
-              Vos réservations apparaîtront ici après votre première réservation. Ensuite, le bouton « Suivre ma réservation » de nos emails vous y ramène directement.
+              {t('Vos réservations apparaîtront ici après votre première réservation. Ensuite, le bouton « Suivre ma réservation » de nos emails vous y ramène directement.')}
             </p>
             {error && <div className="error-message" role="alert">{error}</div>}
-            <Link to="/residences" className="btn btn-primary">Découvrir les résidences</Link>
+            <Link to="/residences" className="btn btn-primary">{t('Découvrir les résidences')}</Link>
           </div>
         </div>
       );
@@ -346,17 +348,17 @@ const MesReservations = () => {
     return (
       <div className="mes-reservations-page">
         <div className="container mes-reservations-container acces-container">
-          <h1>Mes réservations</h1>
-          <p className="mes-reservations-intro">Entrez votre mot de passe pour <b>{email}</b>.</p>
+          <h1>{t('Mes réservations')}</h1>
+          <p className="mes-reservations-intro">{t('Entrez votre mot de passe pour')} <b>{email}</b>.</p>
           <form className="acces-form" onSubmit={seConnecter}>
-            {champMotDePasse('acces-mdp', motDePasse, setMotDePasse, 'current-password', 'Mot de passe')}
+            {champMotDePasse('acces-mdp', motDePasse, setMotDePasse, 'current-password', t('Mot de passe'))}
             {error && <div className="error-message" role="alert">{error}</div>}
             {info && <div className="success-notice" role="status">{info}</div>}
-            <button type="submit" className="btn btn-primary" disabled={loading}>{loading ? 'Patientez…' : 'Voir mes réservations'}</button>
+            <button type="submit" className="btn btn-primary" disabled={loading}>{loading ? t('Patientez…') : t('Voir mes réservations')}</button>
           </form>
           <ul className="acces-autres">
-            <li>Pas encore de mot de passe, ou oublié ? <button type="button" className="btn-lien-discret" disabled={loading} onClick={recevoirLien}>Recevoir un lien par email</button></li>
-            <li>Ce n'est pas vous ? <button type="button" className="btn-lien-discret" onClick={() => { oublierEmail(); setEmail(''); setError(''); setInfo(''); }}>Oublier cet appareil</button></li>
+            <li>{t('Pas encore de mot de passe, ou oublié ?')} <button type="button" className="btn-lien-discret" disabled={loading} onClick={recevoirLien}>{t('Recevoir un lien par email')}</button></li>
+            <li>{t('Ce n\'est pas vous ?')} <button type="button" className="btn-lien-discret" onClick={() => { oublierEmail(); setEmail(''); setError(''); setInfo(''); }}>{t('Oublier cet appareil')}</button></li>
           </ul>
         </div>
       </div>
@@ -369,19 +371,19 @@ const MesReservations = () => {
       <div className="container mes-reservations-container">
         <div className="mes-reservations-header">
           <div>
-            <h1>Mes réservations</h1>
+            <h1>{t('Mes réservations')}</h1>
             {compte
               ? <p className="mes-reservations-intro">{compte.prenom} {compte.nom} · {compte.email}</p>
               : email && <p className="mes-reservations-intro">{email}</p>}
           </div>
           <button type="button" className="btn btn-outline btn-sm" onClick={() => deconnexion('')}>
-            <FaSignOutAlt /> {compte ? 'Se déconnecter' : 'Quitter'}
+            <FaSignOutAlt /> {compte ? t('Se déconnecter') : t('Quitter')}
           </button>
         </div>
 
         {limitee && reservations && (
           <div className="acces-limite">
-            <p>Vous voyez uniquement cette réservation. Pour retrouver toutes vos réservations, cliquez sur « Suivre ma réservation » dans l'email reçu et choisissez votre mot de passe.</p>
+            <p>{t('Vous voyez uniquement cette réservation. Pour retrouver toutes vos réservations, cliquez sur « Suivre ma réservation » dans l\'email reçu et choisissez votre mot de passe.')}</p>
           </div>
         )}
 
@@ -392,17 +394,17 @@ const MesReservations = () => {
             {retourPaiement.etat === 'verif' && <span className="retour-spinner" aria-hidden="true" />}
             <p>{retourPaiement.message}</p>
             {retourPaiement.etat !== 'verif' && (
-              <button type="button" className="retour-fermer" onClick={() => setRetourPaiement(null)} aria-label="Fermer le message">×</button>
+              <button type="button" className="retour-fermer" onClick={() => setRetourPaiement(null)} aria-label={t('Fermer le message')}>×</button>
             )}
           </div>
         )}
 
-        {loading && !reservations && <p>Chargement…</p>}
-        {reservations && reservations.length === 0 && <p>Aucune réservation trouvée.</p>}
+        {loading && !reservations && <p>{t('Chargement…')}</p>}
+        {reservations && reservations.length === 0 && <p>{t('Aucune réservation trouvée.')}</p>}
         {reservations?.filter(r => r.peutMasquer).length > 1 && (
           <p className="nettoyer-historique">
             <button type="button" className="btn-lien-discret" onClick={() => masquer(null)}>
-              Retirer toutes les réservations annulées ou terminées
+              {t('Retirer toutes les réservations annulées ou terminées')}
             </button>
           </p>
         )}
@@ -419,20 +421,20 @@ const MesReservations = () => {
                 <div className="client-reservation-body">
                   <div className="client-reservation-title">
                     <h2>{r.residence.nom}</h2>
-                    <span className={`client-badge ${statut.classe}`}>{statut.texte}</span>
+                    <span className={`client-badge ${statut.classe}`}>{t(statut.texte)}</span>
                   </div>
                   <p>{r.residence.localisation}</p>
-                  <p><strong>Du {formatDate(r.dates.arrivee)} au {formatDate(r.dates.depart)}</strong> · {r.nombrePersonnes} pers.</p>
-                  {r.voyageur && <p className="client-reservation-voyageur">Pour {r.voyageur.prenom} {r.voyageur.nom}</p>}
-                  <p>{Number(r.prixTotal).toLocaleString('fr-FR')} FCFA · Réf. {r.id}</p>
+                  <p><strong>{t('Du {debut} au {fin}', { debut: formatDate(r.dates.arrivee), fin: formatDate(r.dates.depart) })}</strong> · {t('{n} pers.', { n: r.nombrePersonnes })}</p>
+                  {r.voyageur && <p className="client-reservation-voyageur">{t('Pour {nom}', { nom: `${r.voyageur.prenom} ${r.voyageur.nom}` })}</p>}
+                  <p>{fcfa(r.prixTotal)} · {t('Réf. {ref}', { ref: r.id })}</p>
 
                   {r.facture && <FactureReservation reservation={r} token={token} />}
 
                   <div className="client-messages">
                     <button type="button" className="btn btn-outline btn-sm" aria-expanded={messagesId === r.id}
                       onClick={() => setMessagesId(id => (id === r.id ? null : r.id))}>
-                      <FaComments aria-hidden="true" /> {messagesId === r.id ? 'Fermer les messages' : 'Écrire au partenaire'}
-                      {r.messagesNonLus > 0 && messagesId !== r.id && <span className="client-messages-badge" aria-label={`${r.messagesNonLus} nouveau(x) message(s)`}>{r.messagesNonLus}</span>}
+                      <FaComments aria-hidden="true" /> {messagesId === r.id ? t('Fermer les messages') : t('Écrire au partenaire')}
+                      {r.messagesNonLus > 0 && messagesId !== r.id && <span className="client-messages-badge" aria-label={t('{n} nouveau(x) message(s)', { n: r.messagesNonLus })}>{r.messagesNonLus}</span>}
                     </button>
                     {messagesId === r.id && (
                       <MessagesReservation id={r.id} token={token}
@@ -440,11 +442,11 @@ const MesReservations = () => {
                     )}
                   </div>
 
-                  {r.maNote && <p className="demande-info acceptee">Votre note : <Etoiles note={r.maNote} taille="petite" /> Merci pour votre avis.</p>}
+                  {r.maNote && <p className="demande-info acceptee">{t('Votre note :')} <Etoiles note={r.maNote} taille="petite" /> {t('Merci pour votre avis.')}</p>}
                   {r.peutNoter && noterId !== r.id && (
                     <div className="acompte-bloc">
-                      <p>Comment s'est passé votre séjour ? Votre avis aide les prochains voyageurs.</p>
-                      <button type="button" className="btn btn-primary btn-sm" onClick={() => setNoterId(r.id)}>Noter mon séjour</button>
+                      <p>{t('Comment s\'est passé votre séjour ? Votre avis aide les prochains voyageurs.')}</p>
+                      <button type="button" className="btn btn-primary btn-sm" onClick={() => setNoterId(r.id)}>{t('Noter mon séjour')}</button>
                     </div>
                   )}
                   {r.peutNoter && noterId === r.id && (
@@ -457,56 +459,58 @@ const MesReservations = () => {
                   )}
 
                   {['a_rembourser', 'echec', 'en_cours'].includes(r.acompte?.remboursement?.statut) && (
-                    <p className="demande-info attente">↩️ Remboursement de {Number(r.acompte.remboursement.montant ?? r.acompte.montant).toLocaleString('fr-FR')} FCFA en cours.</p>
+                    <p className="demande-info attente">↩️ {t('Remboursement de {montant} en cours.', { montant: fcfa(r.acompte.remboursement.montant ?? r.acompte.montant) })}</p>
                   )}
                   {r.acompte?.remboursement?.statut === 'rembourse' && (
-                    <p className="demande-info acceptee">↩️ {Number(r.acompte.remboursement.montant ?? r.acompte.montant).toLocaleString('fr-FR')} FCFA remboursés le {formatDate(r.acompte.remboursement.le)}.</p>
+                    <p className="demande-info acceptee">↩️ {t('{montant} remboursés le {date}.', { montant: fcfa(r.acompte.remboursement.montant ?? r.acompte.montant), date: formatDate(r.acompte.remboursement.le) })}</p>
                   )}
                   {r.acompte?.paye && !r.acompte?.remboursement && (
                     <p className="demande-info acceptee">
-                      💰 Acompte de {Number(r.acompte.montant).toLocaleString('fr-FR')} FCFA reçu le {formatDate(r.acompte.payeLe)}.
+                      💰 {t('Acompte de {montant} reçu le {date}.', { montant: fcfa(r.acompte.montant), date: formatDate(r.acompte.payeLe) })}
                       {r.acompte.politique && r.statut !== 'annulee' && ` ${texteConditions(r.acompte.politique)}`}
                     </p>
                   )}
                   {r.acompte?.remboursement?.statut === 'non_remboursable' && (
-                    <p className="demande-info refusee">Acompte non remboursé : {r.acompte.remboursement.raison}.</p>
+                    <p className="demande-info refusee">{t('Acompte non remboursé : {raison}.', { raison: r.acompte.remboursement.raison })}</p>
                   )}
                   {r.acompte?.possible && (
                     <div className="acompte-bloc">
                       <p>
-                        Garantissez votre séjour : acompte de <strong>{Number(r.acompte.montant).toLocaleString('fr-FR')} FCFA</strong> ({r.acompte.pourcentage} %).
+                        {t('Garantissez votre séjour : acompte de')} <strong>{fcfa(r.acompte.montant)}</strong> ({r.acompte.pourcentage}{t(' %')}).
                       </p>
                       <button type="button" className="btn btn-primary btn-sm" onClick={() => ouvrirPaiement(r)}>
-                        {r.acompte.enCours?.methode === 'geniuspay' ? 'Reprendre le paiement de l\'acompte' : 'Payer l\'acompte'}
+                        {r.acompte.enCours?.methode === 'geniuspay' ? t('Reprendre le paiement de l\'acompte') : t('Payer l\'acompte')}
                       </button>
                       <p className="acompte-moyens-acceptes">
-                        {(r.acompte.moyens || ['pispi']).map(m => (m === 'geniuspay' ? 'Wave, Orange Money, MTN, Moov, carte' : 'appli bancaire (PI-SPI)')).join(' · ')}
+                        {(r.acompte.moyens || ['pispi']).map(m => (m === 'geniuspay' ? t('Wave, Orange Money, MTN, Moov, carte') : t('appli bancaire (PI-SPI)'))).join(' · ')}
                       </p>
                     </div>
                   )}
                   {r.solde?.paye && r.statut !== 'annulee' && (
                     <p className="demande-info acceptee">
-                      ✅ Séjour entièrement réglé : solde de {Number(r.solde.montant).toLocaleString('fr-FR')} FCFA {r.solde.enLigne ? 'payé en ligne' : `réglé sur place (${r.solde.libelleMoyen})`} le {formatDate(r.solde.payeLe)}.
+                      ✅ {r.solde.enLigne
+                        ? t('Séjour entièrement réglé : solde de {montant} payé en ligne le {date}.', { montant: fcfa(r.solde.montant), date: formatDate(r.solde.payeLe) })
+                        : t('Séjour entièrement réglé : solde de {montant} réglé sur place ({moyen}) le {date}.', { montant: fcfa(r.solde.montant), moyen: r.solde.libelleMoyen, date: formatDate(r.solde.payeLe) })}
                     </p>
                   )}
                   {r.solde?.remboursement?.statut === 'a_rembourser' && (
-                    <p className="demande-info attente">↩️ Solde de {Number(r.solde.montant).toLocaleString('fr-FR')} FCFA : remboursement en cours par notre équipe.</p>
+                    <p className="demande-info attente">↩️ {t('Solde de {montant} : remboursement en cours par notre équipe.', { montant: fcfa(r.solde.montant) })}</p>
                   )}
                   {r.solde?.remboursement?.statut === 'rembourse' && (
-                    <p className="demande-info acceptee">↩️ Solde de {Number(r.solde.montant).toLocaleString('fr-FR')} FCFA remboursé le {formatDate(r.solde.remboursement.le)}.</p>
+                    <p className="demande-info acceptee">↩️ {t('Solde de {montant} remboursé le {date}.', { montant: fcfa(r.solde.montant), date: formatDate(r.solde.remboursement.le) })}</p>
                   )}
                   {r.solde?.aRegler && (
                     <div className="acompte-bloc solde-bloc">
                       <p>
-                        Reste à régler : <strong>{Number(r.solde.montant).toLocaleString('fr-FR')} FCFA</strong>, en ligne dès maintenant ou à votre arrivée.
+                        {t('Reste à régler :')} <strong>{fcfa(r.solde.montant)}</strong>, {t('en ligne dès maintenant ou à votre arrivée.')}
                       </p>
                       {r.solde.possible && (
                         <>
                           <button type="button" className="btn btn-outline btn-sm" onClick={() => ouvrirPaiement(r, 'solde')}>
-                            {r.solde.enCours?.methode === 'geniuspay' ? 'Reprendre le paiement du solde' : 'Payer le solde en ligne'}
+                            {r.solde.enCours?.methode === 'geniuspay' ? t('Reprendre le paiement du solde') : t('Payer le solde en ligne')}
                           </button>
                           <p className="acompte-moyens-acceptes">
-                            {(r.solde.moyens || ['pispi']).map(m => (m === 'geniuspay' ? 'Wave, Orange Money, MTN, Moov, carte' : 'appli bancaire (PI-SPI)')).join(' · ')} · ou sur place à l'arrivée
+                            {(r.solde.moyens || ['pispi']).map(m => (m === 'geniuspay' ? t('Wave, Orange Money, MTN, Moov, carte') : t('appli bancaire (PI-SPI)'))).join(' · ')} · {t('ou sur place à l\'arrivée')}
                           </p>
                         </>
                       )}
@@ -514,51 +518,51 @@ const MesReservations = () => {
                   )}
 
                   {demande?.statut === 'en_attente' && (
-                    <p className="demande-info attente">⏳ Demande d'annulation envoyée le {formatDate(demande.dateDemande)} : en attente de réponse.</p>
+                    <p className="demande-info attente">⏳ {t('Demande d\'annulation envoyée le {date} : en attente de réponse.', { date: formatDate(demande.dateDemande) })}</p>
                   )}
                   {demande?.statut === 'acceptee' && (
-                    <p className="demande-info acceptee">✔ Demande d'annulation acceptée le {formatDate(demande.dateReponse)}.</p>
+                    <p className="demande-info acceptee">✔ {t('Demande d\'annulation acceptée le {date}.', { date: formatDate(demande.dateReponse) })}</p>
                   )}
                   {demande?.statut === 'refusee' && (
                     <p className="demande-info refusee">
-                      ✖ Demande d'annulation refusée le {formatDate(demande.dateReponse)}
-                      {demande.reponse ? ` : « ${demande.reponse} »` : '.'}
+                      ✖ {t('Demande d\'annulation refusée le {date}', { date: formatDate(demande.dateReponse) })}
+                      {demande.reponse ? t(' : « {reponse} »', { reponse: demande.reponse }) : '.'}
                     </p>
                   )}
 
                   {r.peutMasquer && (
                     <button type="button" className="btn-lien-discret" onClick={() => masquer([r.id])}>
-                      Retirer de mon historique
+                      {t('Retirer de mon historique')}
                     </button>
                   )}
                   {r.peutDemanderAnnulation && cancelId !== r.id && (
                     <button type="button" className="btn btn-outline btn-sm" onClick={() => { setCancelId(r.id); setMotif(''); setInfo(''); }}>
-                      Demander l'annulation
+                      {t('Demander l\'annulation')}
                     </button>
                   )}
 
                   {cancelId === r.id && (
                     <div className="cancel-form">
-                      <label htmlFor={`motif-${r.id}`}>Motif (facultatif)</label>
+                      <label htmlFor={`motif-${r.id}`}>{t('Motif (facultatif)')}</label>
                       <textarea id={`motif-${r.id}`} rows="3" maxLength={500} value={motif}
                         onChange={(e) => setMotif(e.target.value)}
-                        placeholder="Ex. : voyage reporté, changement de dates…" />
-                      <p className="acces-hint">Votre réservation reste valable tant que notre équipe n'a pas validé l'annulation. Vous serez prévenu par email.</p>
+                        placeholder={t('Ex. : voyage reporté, changement de dates…')} />
+                      <p className="acces-hint">{t('Votre réservation reste valable tant que notre équipe n\'a pas validé l\'annulation. Vous serez prévenu par email.')}</p>
                       {r.acompte?.paye && r.acompte.politique && (
                         <p className={`demande-info ${r.acompte.politique.remboursable ? 'acceptee' : 'refusee'}`}>
                           {r.acompte.politique.remboursable
                             ? (r.acompte.politique.integral
-                              ? `✓ Si l'annulation est acceptée, votre acompte de ${fcfa(r.acompte.montant)} vous sera remboursé en entier.`
-                              : `✓ Si l'annulation est acceptée, ${fcfa(r.acompte.politique.montant)} vous seront remboursés (${r.acompte.politique.pourcentage} % de votre acompte de ${fcfa(r.acompte.montant)}).`)
-                            : `⚠️ Votre acompte de ${Number(r.acompte.montant).toLocaleString('fr-FR')} FCFA ne sera pas remboursé : ${r.acompte.politique.raison.toLowerCase()}.`}
+                              ? `✓ ${t('Si l\'annulation est acceptée, votre acompte de {montant} vous sera remboursé en entier.', { montant: fcfa(r.acompte.montant) })}`
+                              : `✓ ${t('Si l\'annulation est acceptée, {montant} vous seront remboursés ({pct} % de votre acompte de {acompte}).', { montant: fcfa(r.acompte.politique.montant), pct: r.acompte.politique.pourcentage, acompte: fcfa(r.acompte.montant) })}`)
+                            : `⚠️ ${t('Votre acompte de {montant} ne sera pas remboursé : {raison}.', { montant: fcfa(r.acompte.montant), raison: r.acompte.politique.raison.toLowerCase() })}`}
                         </p>
                       )}
                       <div className="cancel-actions">
                         <button type="button" className="btn btn-danger btn-sm" onClick={() => envoyerDemande(r)} disabled={sending}>
-                          {sending ? 'Envoi…' : 'Envoyer la demande'}
+                          {sending ? t('Envoi…') : t('Envoyer la demande')}
                         </button>
                         <button type="button" className="btn btn-outline btn-sm" onClick={() => setCancelId(null)} disabled={sending}>
-                          Retour
+                          {t('Retour')}
                         </button>
                       </div>
                     </div>
@@ -581,7 +585,7 @@ const MesReservations = () => {
         )}
 
         <p className="mes-reservations-footer">
-          <Link to="/residences">Réserver un nouveau séjour</Link>
+          <Link to="/residences">{t('Réserver un nouveau séjour')}</Link>
         </p>
       </div>
     </div>

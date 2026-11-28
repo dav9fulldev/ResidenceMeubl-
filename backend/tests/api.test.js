@@ -3409,3 +3409,37 @@ test('notifications push : abonnement par appareil, nouvelle réservation et mes
   await db.collection('reservations').deleteMany({ residenceId: 9103 });
   await db.collection('residences').deleteOne({ id: 9103 });
 });
+
+test('Emails au voyageur : dans la langue de la réservation (anglais ou français)', async (t) => {
+  const emailService = require('../services/ReservationService').emailService;
+  const envoyer = emailService.envoyer;
+  t.after(() => { emailService.envoyer = envoyer; });
+  const captures = [];
+  emailService.envoyer = async ({ to, subject, html }) => { captures.push({ to, subject, html }); };
+
+  const reservation = (langue) => ({
+    id: 'RES_X', langue,
+    client: { prenom: 'John', nom: 'Doe', email: 'john@example.com', telephone: '0700000000' },
+    residenceInfo: { nom: 'Villa Test' },
+    dates: { arrivee: '2030-01-10', depart: '2030-01-12' },
+    details: { nombrePersonnes: 2 },
+    prixTotal: 100000, statut: 'confirmee', entrepriseId: 'babi',
+  });
+
+  await emailService.sendRappelVeille(reservation('en'));
+  const en = captures.pop();
+  assert.equal(en.to, 'john@example.com');
+  assert.equal(en.subject, 'See you tomorrow! Your stay at Villa Test');
+  assert.match(en.html, /<html lang="en">/);
+  assert.match(en.html, /Your stay starts tomorrow/);
+  assert.match(en.html, /Hello John,/);
+  assert.match(en.html, /10 January 2030/);
+  assert.ok(!en.html.includes('Bonjour'), 'aucun texte français');
+
+  await emailService.sendRappelVeille(reservation('fr'));
+  const fr = captures.pop();
+  assert.equal(fr.subject, "C'est demain ! Votre séjour à Villa Test");
+  assert.match(fr.html, /<html lang="fr">/);
+  assert.match(fr.html, /Votre séjour commence demain/);
+  assert.match(fr.html, /Bonjour John,/);
+});

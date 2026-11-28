@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { useResidences } from '../context/ResidencesContext';
+import useLangue from '../i18n';
 import './ConnectionBanner.css';
 
 /**
@@ -7,6 +8,7 @@ import './ConnectionBanner.css';
  * (réveil de l'hébergement gratuit) ou qu'il est injoignable.
  */
 const ConnectionBanner = () => {
+  const { t } = useLangue();
   const { loading, offline, reloadResidences } = useResidences();
   const [slow, setSlow] = useState(false);
 
@@ -24,7 +26,7 @@ const ConnectionBanner = () => {
     return (
       <div className="connection-banner info" role="status">
         <span className="connection-spinner" aria-hidden="true" />
-        Connexion au serveur en cours… cela peut prendre jusqu'à une minute.
+        {t('Connexion au serveur en cours… cela peut prendre jusqu\'à une minute.')}
       </div>
     );
   }
@@ -32,8 +34,8 @@ const ConnectionBanner = () => {
   if (!loading && offline) {
     return (
       <div className="connection-banner warning" role="alert">
-        Le serveur ne répond pas : vous consultez un aperçu du catalogue, la réservation est momentanément indisponible.
-        <button type="button" onClick={reloadResidences}>Réessayer</button>
+        {t('Le serveur ne répond pas : vous consultez un aperçu du catalogue, la réservation est momentanément indisponible.')}
+        <button type="button" onClick={reloadResidences}>{t('Réessayer')}</button>
       </div>
     );
   }

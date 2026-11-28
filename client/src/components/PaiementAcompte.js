@@ -8,6 +8,7 @@ const CLE_ALIAS = 'pispiAlias';
 const lireAliasMemorise = () => { try { return localStorage.getItem(CLE_ALIAS) || ''; } catch { return ''; } };
 const memoriserAlias = (v) => { try { if (v) localStorage.setItem(CLE_ALIAS, v); else localStorage.removeItem(CLE_ALIAS); } catch { /* indisponible */ } };
 import './PaiementAcompte.css';
+import useLangue, { locale } from '../i18n';
 
 const UUID_V4 = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 // Nettoie une adresse de paiement saisie ou collée : espaces, tirets typographiques (iOS),
@@ -18,7 +19,7 @@ const normaliserAlias = (valeur) => {
   return hex.length === 32 ? `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}` : brut;
 };
 
-const fcfa = (n) => `${Number(n || 0).toLocaleString('fr-FR')} FCFA`;
+const fcfa = (n) => `${Number(n || 0).toLocaleString(locale())} FCFA`;
 
 /**
  * Paiement de l'acompte par PI-SPI : QR Code dynamique ou demande vers l'adresse de paiement.
@@ -42,6 +43,7 @@ export const preparerPaiementDirect = (reservation, objet = 'acompte') => {
 };
 
 const PaiementAcompte = ({ reservation, token, onPaye, onFermer, direct = null, objet = 'acompte' }) => {
+  const { t } = useLangue();
   const solde = objet === 'solde';
   // Ce qu'on paie : l'acompte ou le solde du séjour (même circuit de paiement)
   const a = solde ? reservation.solde : reservation.acompte;
@@ -81,7 +83,7 @@ const PaiementAcompte = ({ reservation, token, onPaye, onFermer, direct = null, 
           setStatut('paye');
           onPaye?.(r.data[objet]);
         } else if (['refuse', 'expire'].includes(r.data.statut)) {
-          setMessage(r.data.raison || 'Le paiement n\'a pas abouti.');
+          setMessage(r.data.raison || t('Le paiement n\'a pas abouti.'));
         }
       } catch {
         // erreur réseau passagère : on réessaie au prochain passage
@@ -118,7 +120,7 @@ const PaiementAcompte = ({ reservation, token, onPaye, onFermer, direct = null, 
       setErreur('');
       return true;
     }
-    setErreur('Aucune adresse de paiement PI-SPI trouvée. Utilisez le QR « Recevoir / Mon QR » de votre application bancaire.');
+    setErreur(t('Aucune adresse de paiement PI-SPI trouvée. Utilisez le QR « Recevoir / Mon QR » de votre application bancaire.'));
     return false;
   };
 
@@ -130,7 +132,7 @@ const PaiementAcompte = ({ reservation, token, onPaye, onFermer, direct = null, 
     try {
       utiliserTexte(await lireQrDepuisFichier(fichier));
     } catch {
-      setErreur('Image illisible. Réessayez avec une capture d\'écran nette de votre QR.');
+      setErreur(t('Image illisible. Réessayez avec une capture d\'écran nette de votre QR.'));
     } finally {
       setLecture(false);
     }
@@ -141,7 +143,7 @@ const PaiementAcompte = ({ reservation, token, onPaye, onFermer, direct = null, 
       const texte = await navigator.clipboard.readText();
       if (!utiliserTexte(texte)) setAlias(texte);
     } catch {
-      setErreur('Collage refusé par le navigateur : appuyez longuement dans le champ puis « Coller ».');
+      setErreur(t('Collage refusé par le navigateur : appuyez longuement dans le champ puis « Coller ».'));
     }
   };
 
@@ -167,13 +169,13 @@ const PaiementAcompte = ({ reservation, token, onPaye, onFermer, direct = null, 
           await new Promise(r => setTimeout(r, 300));
         }
       } catch {
-        setErreur('Caméra indisponible. Importez plutôt une capture d\'écran de votre QR.');
+        setErreur(t('Caméra indisponible. Importez plutôt une capture d\'écran de votre QR.'));
         setScan(false);
       }
     })();
     return () => {
       actif = false;
-      flux?.getTracks().forEach(t => t.stop());
+      flux?.getTracks().forEach(piste => piste.stop());
     };
   }, [scan]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -183,7 +185,7 @@ const PaiementAcompte = ({ reservation, token, onPaye, onFermer, direct = null, 
     const aliasPropre = normaliserAlias(aliasForce ?? alias);
     if ((aliasForce || methode === 'demande') && !UUID_V4.test(aliasPropre)) {
       const n = aliasPropre.replace(/-/g, '').length;
-      setErreur(`Adresse de paiement incomplète ou incorrecte (${n} caractères sur 32). Le plus simple : copiez-la depuis l'application de votre banque et collez-la ici.`);
+      setErreur(t('Adresse de paiement incomplète ou incorrecte ({n} caractères sur 32). Le plus simple : copiez-la depuis l\'application de votre banque et collez-la ici.', { n }));
       return false;
     }
     setEnvoi(true);
@@ -210,7 +212,7 @@ const PaiementAcompte = ({ reservation, token, onPaye, onFermer, direct = null, 
     setEnvoi(true);
     try {
       const r = await apiRequest(urlAcompte, { method: 'POST', token, body: { methode: 'geniuspay', objet } });
-      if (!r.data?.checkoutUrl) throw new Error('La page de paiement n\'a pas pu être ouverte. Réessayez.');
+      if (!r.data?.checkoutUrl) throw new Error(t('La page de paiement n\'a pas pu être ouverte. Réessayez.'));
       window.location.assign(r.data.checkoutUrl);
     } catch (err) {
       setErreur(err.message);
@@ -237,68 +239,68 @@ const PaiementAcompte = ({ reservation, token, onPaye, onFermer, direct = null, 
   return (
     <div className="acompte-modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="acompte-titre" onClick={onFermer}>
       <div className="acompte-modal" onClick={(e) => e.stopPropagation()}>
-        <button type="button" className="acompte-fermer" onClick={onFermer} aria-label="Fermer"><FaTimes /></button>
-        <h2 id="acompte-titre">{solde ? 'Payer le solde du séjour' : 'Payer l\'acompte'}</h2>
+        <button type="button" className="acompte-fermer" onClick={onFermer} aria-label={t('Fermer')}><FaTimes /></button>
+        <h2 id="acompte-titre">{solde ? t('Payer le solde du séjour') : t('Payer l\'acompte')}</h2>
         {solde ? (
           <dl className="acompte-montants">
-            <div><dt>Séjour à {reservation.residence.nom}</dt><dd>{fcfa(reservation.prixTotal)}</dd></div>
-            <div className="solde"><dt>Acompte déjà réglé</dt><dd>− {fcfa(acompteRegle)}</dd></div>
-            <div className="acompte-ligne"><dt>Solde à payer maintenant</dt><dd>{fcfa(a.montant)}</dd></div>
+            <div><dt>{t('Séjour à {residence}', { residence: reservation.residence.nom })}</dt><dd>{fcfa(reservation.prixTotal)}</dd></div>
+            <div className="solde"><dt>{t('Acompte déjà réglé')}</dt><dd>− {fcfa(acompteRegle)}</dd></div>
+            <div className="acompte-ligne"><dt>{t('Solde à payer maintenant')}</dt><dd>{fcfa(a.montant)}</dd></div>
           </dl>
         ) : (
           <dl className="acompte-montants">
-            <div><dt>Séjour à {reservation.residence.nom}</dt><dd>{fcfa(reservation.prixTotal)}</dd></div>
-            <div className="acompte-ligne"><dt>Acompte à payer maintenant ({a.pourcentage} %)</dt><dd>{fcfa(a.montant)}</dd></div>
-            <div className="solde"><dt>Solde restant</dt><dd>{fcfa(Number(reservation.prixTotal) - Number(a.montant))}</dd></div>
+            <div><dt>{t('Séjour à {residence}', { residence: reservation.residence.nom })}</dt><dd>{fcfa(reservation.prixTotal)}</dd></div>
+            <div className="acompte-ligne"><dt>{t('Acompte à payer maintenant ({pct} %)', { pct: a.pourcentage })}</dt><dd>{fcfa(a.montant)}</dd></div>
+            <div className="solde"><dt>{t('Solde restant')}</dt><dd>{fcfa(Number(reservation.prixTotal) - Number(a.montant))}</dd></div>
           </dl>
         )}
 
         {statut === 'paye' ? (
           <div className="acompte-succes" role="status">
             <FaCheckCircle />
-            <h3>{solde ? 'Séjour entièrement réglé' : 'Acompte reçu, votre séjour est garanti'}</h3>
-            <p>{fcfa(a.montant)} ont bien été payés{a.methode === 'geniuspay' ? ' via GeniusPay' : a.methode ? ' par PI-SPI' : ''}. {solde ? 'Rien ne vous sera demandé à l\'arrivée. ' : ''}Un reçu vous a été envoyé par email.</p>
+            <h3>{solde ? t('Séjour entièrement réglé') : t('Acompte reçu, votre séjour est garanti')}</h3>
+            <p>{t('{montant} ont bien été payés{moyen}.', { montant: fcfa(a.montant), moyen: a.methode === 'geniuspay' ? t(' via GeniusPay') : a.methode ? t(' par PI-SPI') : '' })} {solde ? `${t('Rien ne vous sera demandé à l\'arrivée.')} ` : ''}{t('Un reçu vous a été envoyé par email.')}</p>
             <ul className="acompte-recap-succes">
-              <li><span>Résidence</span><b>{reservation.residence.nom}</b></li>
-              <li><span>Dates</span><b>{new Date(reservation.dates.arrivee).toLocaleDateString('fr-FR')} → {new Date(reservation.dates.depart).toLocaleDateString('fr-FR')}</b></li>
+              <li><span>{t('Résidence')}</span><b>{reservation.residence.nom}</b></li>
+              <li><span>{t('Dates')}</span><b>{new Date(reservation.dates.arrivee).toLocaleDateString(locale())} → {new Date(reservation.dates.depart).toLocaleDateString(locale())}</b></li>
               {solde
-                ? <li><span>Total réglé</span><b>{fcfa(reservation.prixTotal)}</b></li>
-                : <li><span>Solde restant</span><b>{fcfa(Number(reservation.prixTotal) - Number(a.montant))}</b></li>}
+                ? <li><span>{t('Total réglé')}</span><b>{fcfa(reservation.prixTotal)}</b></li>
+                : <li><span>{t('Solde restant')}</span><b>{fcfa(Number(reservation.prixTotal) - Number(a.montant))}</b></li>}
             </ul>
-            <button type="button" className="btn btn-primary" onClick={onFermer}>Fermer</button>
+            <button type="button" className="btn btn-primary" onClick={onFermer}>{t('Fermer')}</button>
           </div>
         ) : !paiement && fournisseur === null ? (
           <div className="acompte-choix">
-            <p className="acompte-choix-titre">Comment souhaitez-vous payer ?</p>
+            <p className="acompte-choix-titre">{t('Comment souhaitez-vous payer ?')}</p>
             {moyens.includes('geniuspay') && (
               <button type="button" className="acompte-moyen" onClick={() => setFournisseur('geniuspay')}>
                 <span className="acompte-moyen-logo"><img src="/images/paiement/geniuspay.png" alt="GeniusPay" /></span>
-                <span><b>Mobile Money ou carte</b><small>Wave, Orange Money, MTN, Moov, carte bancaire · via GeniusPay</small></span>
+                <span><b>{t('Mobile Money ou carte')}</b><small>{t('Wave, Orange Money, MTN, Moov, carte bancaire · via GeniusPay')}</small></span>
               </button>
             )}
             {moyens.includes('pispi') && (
               <button type="button" className="acompte-moyen" onClick={() => setFournisseur('pispi')}>
                 <span className="acompte-moyen-logo"><img src="/images/paiement/pispi.png" alt="PI-SPI" /></span>
-                <span><b>Application bancaire (PI-SPI)</b><small>QR code ou demande de paiement, paiement instantané BCEAO</small></span>
+                <span><b>{t('Application bancaire (PI-SPI)')}</b><small>{t('QR code ou demande de paiement, paiement instantané BCEAO')}</small></span>
               </button>
             )}
             {erreur && <p className="error-message" role="alert">{erreur}</p>}
           </div>
         ) : !paiement && fournisseur === 'geniuspay' ? (
           <div className="acompte-genius">
-            {moyens.length > 1 && <button type="button" className="acompte-retour-choix" onClick={() => setFournisseur(null)}><FaArrowLeft /> Autre moyen de paiement</button>}
-            <ul className="acompte-genius-modes" aria-label="Moyens acceptés">
-              {['Wave', 'Orange Money', 'MTN MoMo', 'Moov Money', 'Carte bancaire'].map(m => <li key={m}>{m}</li>)}
+            {moyens.length > 1 && <button type="button" className="acompte-retour-choix" onClick={() => setFournisseur(null)}><FaArrowLeft /> {t('Autre moyen de paiement')}</button>}
+            <ul className="acompte-genius-modes" aria-label={t('Moyens acceptés')}>
+              {['Wave', 'Orange Money', 'MTN MoMo', 'Moov Money', 'Carte bancaire'].map(m => <li key={m}>{t(m)}</li>)}
             </ul>
-            <p className="acompte-aide">Vous allez être redirigé vers la page de paiement sécurisée GeniusPay pour choisir votre moyen de paiement. Une fois le paiement validé, vous revenez automatiquement ici.</p>
+            <p className="acompte-aide">{t('Vous allez être redirigé vers la page de paiement sécurisée GeniusPay pour choisir votre moyen de paiement. Une fois le paiement validé, vous revenez automatiquement ici.')}</p>
             {geniusEnCours ? (
               <>
-                <a className="btn btn-primary acompte-valider" href={geniusEnCours.checkoutUrl}>Reprendre mon paiement de {fcfa(a.montant)}</a>
-                <p className="acompte-astuce">Un paiement est déjà ouvert : il reste valable jusqu'au {new Date(geniusEnCours.expireLe).toLocaleString('fr-FR', { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' })}.</p>
+                <a className="btn btn-primary acompte-valider" href={geniusEnCours.checkoutUrl}>{t('Reprendre mon paiement de {montant}', { montant: fcfa(a.montant) })}</a>
+                <p className="acompte-astuce">{t('Un paiement est déjà ouvert : il reste valable jusqu\'au {date}.', { date: new Date(geniusEnCours.expireLe).toLocaleString(locale(), { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' }) })}</p>
               </>
             ) : (
               <button type="button" className="btn btn-primary acompte-valider" onClick={payerGeniusPay} disabled={envoi}>
-                <FaLock aria-hidden="true" /> {envoi ? 'Ouverture du paiement…' : `Payer ${fcfa(a.montant)}`}
+                <FaLock aria-hidden="true" /> {envoi ? t('Ouverture du paiement…') : t('Payer {montant}', { montant: fcfa(a.montant) })}
               </button>
             )}
             {erreur && <p className="error-message" role="alert">{erreur}</p>}
@@ -306,83 +308,82 @@ const PaiementAcompte = ({ reservation, token, onPaye, onFermer, direct = null, 
           </div>
         ) : !paiement ? (
           <>
-            {moyens.length > 1 && <button type="button" className="acompte-retour-choix" onClick={() => setFournisseur(null)}><FaArrowLeft /> Autre moyen de paiement</button>}
+            {moyens.length > 1 && <button type="button" className="acompte-retour-choix" onClick={() => setFournisseur(null)}><FaArrowLeft /> {t('Autre moyen de paiement')}</button>}
             {aliasMemorise && UUID_V4.test(aliasMemorise) && (
               <div className="acompte-rapide">
                 <button type="button" className="btn btn-primary acompte-valider" onClick={() => demarrer(aliasMemorise)} disabled={envoi}>
-                  {envoi ? 'Envoi…' : `Payer ${fcfa(a.montant)} avec mon adresse enregistrée`}
+                  {envoi ? t('Envoi…') : t('Payer {montant} avec mon adresse enregistrée', { montant: fcfa(a.montant) })}
                 </button>
-                <p className="acompte-astuce">Adresse : …{aliasMemorise.slice(-6)} · <button type="button" className="lien" onClick={() => { memoriserAlias(''); setAliasMemorise(''); setAlias(''); }}>en utiliser une autre</button></p>
-                <div className="acompte-separateur"><span>ou</span></div>
+                <p className="acompte-astuce">{t('Adresse : …{fin}', { fin: aliasMemorise.slice(-6) })} · <button type="button" className="lien" onClick={() => { memoriserAlias(''); setAliasMemorise(''); setAlias(''); }}>{t('en utiliser une autre')}</button></p>
+                <div className="acompte-separateur"><span>{t('ou')}</span></div>
               </div>
             )}
             <div className="acompte-methodes" role="tablist">
               {mobile ? (<><button type="button" role="tab" aria-selected={methode === 'demande'} className={methode === 'demande' ? 'active' : ''} onClick={() => setMethode('demande')}>
-                <FaMobileAlt /> {mobile ? 'Sur ce téléphone' : 'Demande dans mon appli'}
+                <FaMobileAlt /> {mobile ? t('Sur ce téléphone') : t('Demande dans mon appli')}
               </button>
               <button type="button" role="tab" aria-selected={methode === 'qr'} className={methode === 'qr' ? 'active' : ''} onClick={() => setMethode('qr')}>
-                <FaQrcode /> {mobile ? 'QR (autre appareil)' : 'QR Code'}
+                <FaQrcode /> {mobile ? t('QR (autre appareil)') : t('QR Code')}
               </button></>) : (<><button type="button" role="tab" aria-selected={methode === 'qr'} className={methode === 'qr' ? 'active' : ''} onClick={() => setMethode('qr')}>
-                <FaQrcode /> {mobile ? 'QR (autre appareil)' : 'QR Code'}
+                <FaQrcode /> {mobile ? t('QR (autre appareil)') : t('QR Code')}
               </button>
               <button type="button" role="tab" aria-selected={methode === 'demande'} className={methode === 'demande' ? 'active' : ''} onClick={() => setMethode('demande')}>
-                <FaMobileAlt /> {mobile ? 'Sur ce téléphone' : 'Demande dans mon appli'}
+                <FaMobileAlt /> {mobile ? t('Sur ce téléphone') : t('Demande dans mon appli')}
               </button></>)}
             </div>
 
             {methode === 'qr' ? (
               <p className="acompte-aide">
-                Un QR Code va s'afficher : scannez-le avec l'application de votre banque.
-                {mobile && ' Pratique si vous payez depuis un autre appareil (ordinateur, tablette).'}
+                {t('Un QR Code va s\'afficher : scannez-le avec l\'application de votre banque.')}
+                {mobile && ` ${t('Pratique si vous payez depuis un autre appareil (ordinateur, tablette).')}`}
               </p>
             ) : (
               <>
                 <p className="acompte-aide acompte-etapes">
-                  <b>1.</b> Indiquez votre adresse de paiement PI-SPI · <b>2.</b> validez la demande dans l'application de votre banque.
+                  <b>1.</b> {t('Indiquez votre adresse de paiement PI-SPI')} · <b>2.</b> {t('validez la demande dans l\'application de votre banque.')}
                 </p>
                 <div className="acompte-sources">
                   <button type="button" onClick={() => fichierRef.current?.click()} disabled={lecture}>
-                    <FaImage /> {lecture ? 'Lecture…' : 'Importer mon QR'}
+                    <FaImage /> {lecture ? t('Lecture…') : t('Importer mon QR')}
                   </button>
                   {cameraDisponible() && (
                     <button type="button" onClick={() => { setErreur(''); setScan(true); }}>
-                      <FaCamera /> Scanner mon QR
+                      <FaCamera /> {t('Scanner mon QR')}
                     </button>
                   )}
                   {peutColler && (
-                    <button type="button" onClick={coller}><FaPaste /> Coller</button>
+                    <button type="button" onClick={coller}><FaPaste /> {t('Coller')}</button>
                   )}
                 </div>
                 <input ref={fichierRef} type="file" accept="image/*" hidden onChange={importer} />
                 <p className="acompte-astuce">
-                  Astuce : dans l'application de votre banque, ouvrez « Recevoir / Mon QR PI-SPI », faites une capture d'écran,
-                  puis « Importer mon QR ».
+                  {t('Astuce : dans l\'application de votre banque, ouvrez « Recevoir / Mon QR PI-SPI », faites une capture d\'écran, puis « Importer mon QR ».')}
                 </p>
                 {scan && (
                   <div className="acompte-camera">
                     <video ref={videoRef} playsInline muted />
-                    <button type="button" className="btn btn-outline btn-sm" onClick={() => setScan(false)}>Arrêter</button>
+                    <button type="button" className="btn btn-outline btn-sm" onClick={() => setScan(false)}>{t('Arrêter')}</button>
                   </div>
                 )}
-                <label htmlFor="acompte-alias">Votre adresse de paiement PI-SPI</label>
+                <label htmlFor="acompte-alias">{t('Votre adresse de paiement PI-SPI')}</label>
                 <input id="acompte-alias" value={alias} onChange={(e) => setAlias(e.target.value)}
-                  placeholder="Collez votre adresse de paiement" autoComplete="off" autoCorrect="off"
+                  placeholder={t('Collez votre adresse de paiement')} autoComplete="off" autoCorrect="off"
                   autoCapitalize="off" spellCheck="false" inputMode="text" />
                 {alias && (
                   <p className={`acompte-alias-etat ${UUID_V4.test(normaliserAlias(alias)) ? 'ok' : ''}`}>
-                    {UUID_V4.test(normaliserAlias(alias)) ? '✓ Adresse au bon format' : `${normaliserAlias(alias).replace(/-/g, '').length} / 32 caractères`}
+                    {UUID_V4.test(normaliserAlias(alias)) ? t('✓ Adresse au bon format') : t('{n} / 32 caractères', { n: normaliserAlias(alias).replace(/-/g, '').length })}
                   </p>
                 )}
                 <label className="acompte-memoriser">
                   <input type="checkbox" checked={memoriser} onChange={(e) => setMemoriser(e.target.checked)} />
-                  Mémoriser sur cet appareil pour mes prochains paiements
+                  {t('Mémoriser sur cet appareil pour mes prochains paiements')}
                 </label>
               </>
             )}
 
             {erreur && <div className="error-message" role="alert">{erreur}</div>}
             <button type="button" className="btn btn-primary acompte-valider" onClick={() => demarrer()} disabled={envoi}>
-              {envoi ? 'Patientez…' : methode === 'qr' ? 'Afficher le QR Code' : 'Envoyer la demande'}
+              {envoi ? t('Patientez…') : methode === 'qr' ? t('Afficher le QR Code') : t('Envoyer la demande')}
             </button>
           </>
         ) : (
@@ -391,53 +392,53 @@ const PaiementAcompte = ({ reservation, token, onPaye, onFermer, direct = null, 
               <div className="acompte-qr">
                 {/* SVG produit par le SDK officiel PI-SPI côté serveur, affiché comme image */}
                 <div className="acompte-qr-image">
-                  <img src={`data:image/svg+xml;charset=utf-8,${encodeURIComponent(paiement.qrSvg)}`} alt="QR Code de paiement PI-SPI" />
+                  <img src={`data:image/svg+xml;charset=utf-8,${encodeURIComponent(paiement.qrSvg)}`} alt={t('QR Code de paiement PI-SPI')} />
                 </div>
-                <p>Scannez ce QR Code avec l'application de votre banque, puis validez le paiement de <strong>{fcfa(paiement.montant)}</strong>.</p>
+                <p>{t('Scannez ce QR Code avec l\'application de votre banque, puis validez le paiement de')} <strong>{fcfa(paiement.montant)}</strong>.</p>
               </div>
             ) : (
               <>
               <div className="acompte-envoyee">
                 <FaMobileAlt />
                 <p>
-                  {paiement.dejaEnvoyee ? 'Une demande vous a déjà été envoyée.' : 'Demande envoyée !'}
+                  {paiement.dejaEnvoyee ? t('Une demande vous a déjà été envoyée.') : t('Demande envoyée !')}
                   <br />
-                  <strong>Ouvrez l'application de votre banque</strong>, puis validez le paiement de <strong>{fcfa(paiement.montant)}</strong>.
-                  Revenez ensuite sur cette page : elle se met à jour toute seule.
+                  <strong>{t('Ouvrez l\'application de votre banque')}</strong>, {t('puis validez le paiement de')} <strong>{fcfa(paiement.montant)}</strong>.
+                  {' '}{t('Revenez ensuite sur cette page : elle se met à jour toute seule.')}
                 </p>
               </div>
               {a.appUrl && (
                 <a className="btn btn-primary acompte-ouvrir-app" href={a.appUrl} target="_blank" rel="noopener noreferrer">
-                  Ouvrir l'application PI-SPI pour payer
+                  {t('Ouvrir l\'application PI-SPI pour payer')}
                 </a>
               )}
               </>
             )}
 
             {statut === 'en_attente' && (
-              <p className="acompte-attente" role="status"><span className="acompte-spinner" aria-hidden="true" /> En attente de votre validation…</p>
+              <p className="acompte-attente" role="status"><span className="acompte-spinner" aria-hidden="true" /> {t('En attente de votre validation…')}</p>
             )}
             {message && <div className="error-message" role="alert">{message}</div>}
             {erreur && <div className="error-message" role="alert">{erreur}</div>}
 
             <div className="acompte-actions">
               {['refuse', 'expire'].includes(statut) && (
-                <button type="button" className="btn btn-primary" onClick={recommencer}>Réessayer</button>
+                <button type="button" className="btn btn-primary" onClick={recommencer}>{t('Réessayer')}</button>
               )}
               {a.mode === 'simulation' && statut === 'en_attente' && (
-                <button type="button" className="btn btn-outline" onClick={simuler}>Simuler le paiement (démo)</button>
+                <button type="button" className="btn btn-outline" onClick={simuler}>{t('Simuler le paiement (démo)')}</button>
               )}
               {statut === 'en_attente' && (
-                <button type="button" className="btn btn-outline" onClick={recommencer}>Changer de méthode</button>
+                <button type="button" className="btn btn-outline" onClick={recommencer}>{t('Changer de méthode')}</button>
               )}
             </div>
           </>
         )}
         {!solde && a.conditions && statut !== 'paye' && <p className="acompte-conditions">ℹ️ {a.conditions}</p>}
-        {solde && statut !== 'paye' && <p className="acompte-conditions">ℹ️ Vous pouvez aussi régler ce solde à votre arrivée, sur place.</p>}
+        {solde && statut !== 'paye' && <p className="acompte-conditions">ℹ️ {t('Vous pouvez aussi régler ce solde à votre arrivée, sur place.')}</p>}
         <p className="acompte-pied">
           {fournisseur && <img className="acompte-pied-logo" src={`/images/paiement/${fournisseur === 'geniuspay' ? 'geniuspay' : 'pispi'}.png`} alt="" />}
-          {fournisseur === 'geniuspay' ? 'Paiement sécurisé GeniusPay' : fournisseur === 'pispi' ? 'Paiement instantané sécurisé PI-SPI (BCEAO)' : 'Paiement sécurisé · aucune donnée bancaire n\'est conservée sur notre site'}
+          {fournisseur === 'geniuspay' ? t('Paiement sécurisé GeniusPay') : fournisseur === 'pispi' ? t('Paiement instantané sécurisé PI-SPI (BCEAO)') : t('Paiement sécurisé · aucune donnée bancaire n\'est conservée sur notre site')}
         </p>
       </div>
     </div>

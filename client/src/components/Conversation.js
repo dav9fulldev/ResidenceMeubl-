@@ -1,10 +1,11 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { FaPaperPlane, FaExclamationTriangle, FaCheck, FaCheckDouble } from 'react-icons/fa';
 import './Conversation.css';
+import useLangue, { locale } from '../i18n';
 
 const MAX = 2000;
 const RAFRAICHIR_MS = 20000;
-const heure = (d) => new Date(d).toLocaleString('fr-FR', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+const heure = (d) => new Date(d).toLocaleString(locale(), { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
 
 /**
  * Fil de discussion d'une réservation (voyageur ou partenaire).
@@ -14,6 +15,7 @@ const heure = (d) => new Date(d).toLocaleString('fr-FR', { day: 'numeric', month
  * Rafraîchi toutes les 20 s tant qu'il est affiché et que l'onglet est visible.
  */
 const Conversation = ({ charger, envoyer, moi, interlocuteur, onLu }) => {
+  const { t } = useLangue();
   const [fil, setFil] = useState(null);
   const [texte, setTexte] = useState('');
   const [erreur, setErreur] = useState('');
@@ -47,11 +49,11 @@ const Conversation = ({ charger, envoyer, moi, interlocuteur, onLu }) => {
 
   const soumettre = async (e) => {
     e.preventDefault();
-    const t = texte.trim();
-    if (!t || enCours) return;
+    const contenu = texte.trim();
+    if (!contenu || enCours) return;
     setEnCours(true);
     try {
-      const m = await envoyer(t);
+      const m = await envoyer(contenu);
       setFil(f => ({ ...f, messages: [...(f?.messages || []), m] }));
       setTexte('');
       setErreur('');
@@ -66,13 +68,13 @@ const Conversation = ({ charger, envoyer, moi, interlocuteur, onLu }) => {
     if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) soumettre(e);
   };
 
-  if (!fil) return <div className="conv"><p className="conv-vide">{erreur || 'Chargement des messages…'}</p></div>;
+  if (!fil) return <div className="conv"><p className="conv-vide">{erreur || t('Chargement des messages…')}</p></div>;
 
   return (
     <div className="conv">
-      <p className="conv-securite"><FaExclamationTriangle aria-hidden="true" /> Les paiements se font uniquement sur BABI RESIDENCE. Ne versez jamais d'argent demandé par message, WhatsApp ou téléphone.</p>
-      <ol className="conv-fil" aria-live="polite" aria-label={`Messages avec ${interlocuteur || 'votre interlocuteur'}`}>
-        {fil.messages.length === 0 && <li className="conv-vide">Aucun message pour l'instant. {moi === 'voyageur' ? 'Posez votre question au partenaire qui propose la résidence.' : 'Écrivez au voyageur.'}</li>}
+      <p className="conv-securite"><FaExclamationTriangle aria-hidden="true" /> {t('Les paiements se font uniquement sur BABI RESIDENCE. Ne versez jamais d\'argent demandé par message, WhatsApp ou téléphone.')}</p>
+      <ol className="conv-fil" aria-live="polite" aria-label={t('Messages avec {nom}', { nom: interlocuteur || t('votre interlocuteur') })}>
+        {fil.messages.length === 0 && <li className="conv-vide">{t('Aucun message pour l\'instant.')} {moi === 'voyageur' ? t('Posez votre question au partenaire qui propose la résidence.') : t('Écrivez au voyageur.')}</li>}
         {fil.messages.map(m => {
           const mien = m.auteur === moi;
           return (
@@ -80,11 +82,11 @@ const Conversation = ({ charger, envoyer, moi, interlocuteur, onLu }) => {
               {!mien && m.auteurNom && <span className="conv-auteur">{m.auteurNom}</span>}
               <p className="conv-bulle">{m.texte}</p>
               {!mien && m.alerte && moi === 'voyageur' && (
-                <p className="conv-alerte" role="note"><FaExclamationTriangle aria-hidden="true" /> Ce message contient des coordonnées ou un moyen de paiement. Ne payez jamais en dehors du site : vous ne seriez pas protégé.</p>
+                <p className="conv-alerte" role="note"><FaExclamationTriangle aria-hidden="true" /> {t('Ce message contient des coordonnées ou un moyen de paiement. Ne payez jamais en dehors du site : vous ne seriez pas protégé.')}</p>
               )}
               <span className="conv-meta">
                 {heure(m.creeLe)}
-                {mien && (m.lu ? <><FaCheckDouble aria-hidden="true" /> <span className="sr-only">lu</span></> : <><FaCheck aria-hidden="true" /> <span className="sr-only">envoyé</span></>)}
+                {mien && (m.lu ? <><FaCheckDouble aria-hidden="true" /> <span className="sr-only">{t('lu')}</span></> : <><FaCheck aria-hidden="true" /> <span className="sr-only">{t('envoyé')}</span></>)}
               </span>
             </li>
           );
@@ -93,14 +95,14 @@ const Conversation = ({ charger, envoyer, moi, interlocuteur, onLu }) => {
       </ol>
       {fil.ouverte ? (
         <form className="conv-saisie" onSubmit={soumettre}>
-          <label htmlFor={`conv-${moi}`} className="sr-only">Votre message</label>
+          <label htmlFor={`conv-${moi}`} className="sr-only">{t('Votre message')}</label>
           <textarea id={`conv-${moi}`} value={texte} onChange={(e) => setTexte(e.target.value)} onKeyDown={touche}
-            maxLength={MAX} rows={2} placeholder="Votre message…" />
-          <button type="submit" className="conv-envoyer" disabled={!texte.trim() || enCours} aria-label="Envoyer">
+            maxLength={MAX} rows={2} placeholder={t('Votre message…')} />
+          <button type="submit" className="conv-envoyer" disabled={!texte.trim() || enCours} aria-label={t('Envoyer')}>
             <FaPaperPlane aria-hidden="true" />
           </button>
         </form>
-      ) : <p className="conv-vide">Conversation fermée : le séjour est terminé depuis plus d'un mois.</p>}
+      ) : <p className="conv-vide">{t('Conversation fermée : le séjour est terminé depuis plus d\'un mois.')}</p>}
       {erreur && <p className="error-message" role="alert">{erreur}</p>}
     </div>
   );

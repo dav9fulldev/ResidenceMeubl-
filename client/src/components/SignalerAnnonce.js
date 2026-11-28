@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { FaFlag, FaTimes, FaCheckCircle } from 'react-icons/fa';
 import { API_ENDPOINTS, apiRequest } from '../config/api';
+import useLangue from '../i18n';
 import './SignalerAnnonce.css';
 
 const MOTIFS = [
@@ -13,6 +14,7 @@ const MOTIFS = [
 
 /** Lien « Signaler cette annonce » et formulaire envoyé à l'équipe de BABI RESIDENCE. */
 const SignalerAnnonce = ({ residenceId }) => {
+  const { t } = useLangue();
   const [ouvert, setOuvert] = useState(false);
   const [f, setF] = useState({ motif: '', message: '', email: '' });
   const [etat, setEtat] = useState({ enCours: false, erreur: '', ok: false });
@@ -31,38 +33,38 @@ const SignalerAnnonce = ({ residenceId }) => {
 
   return (
     <>
-      <button type="button" className="signaler-lien" onClick={() => setOuvert(true)}><FaFlag aria-hidden="true" /> Signaler cette annonce</button>
+      <button type="button" className="signaler-lien" onClick={() => setOuvert(true)}><FaFlag aria-hidden="true" /> {t('Signaler cette annonce')}</button>
       {ouvert && (
         <div className="signaler-fond" role="dialog" aria-modal="true" aria-labelledby="signaler-titre" onClick={fermer}>
           <div className="signaler-boite" onClick={(e) => e.stopPropagation()}>
-            <button type="button" className="signaler-fermer" onClick={fermer} aria-label="Fermer"><FaTimes /></button>
+            <button type="button" className="signaler-fermer" onClick={fermer} aria-label={t('Fermer')}><FaTimes /></button>
             {etat.ok ? (
               <div className="signaler-merci">
                 <FaCheckCircle aria-hidden="true" />
-                <h2 id="signaler-titre">Merci pour votre signalement</h2>
-                <p>Notre équipe va examiner cette annonce. Si on vous a demandé de payer en dehors du site, ne versez rien.</p>
-                <button type="button" className="btn btn-primary" onClick={fermer}>Fermer</button>
+                <h2 id="signaler-titre">{t('Merci pour votre signalement')}</h2>
+                <p>{t('Notre équipe va examiner cette annonce. Si on vous a demandé de payer en dehors du site, ne versez rien.')}</p>
+                <button type="button" className="btn btn-primary" onClick={fermer}>{t('Fermer')}</button>
               </div>
             ) : (
               <form onSubmit={envoyer}>
-                <h2 id="signaler-titre">Signaler cette annonce</h2>
+                <h2 id="signaler-titre">{t('Signaler cette annonce')}</h2>
                 <fieldset>
-                  <legend>Quel est le problème ?</legend>
+                  <legend>{t('Quel est le problème ?')}</legend>
                   {MOTIFS.map(([valeur, libelle]) => (
                     <label key={valeur} className={f.motif === valeur ? 'actif' : ''}>
                       <input type="radio" name="motif" value={valeur} checked={f.motif === valeur} onChange={() => setF(v => ({ ...v, motif: valeur }))} required />
-                      {libelle}
+                      {t(libelle)}
                     </label>
                   ))}
                 </fieldset>
-                <label className="signaler-champ" htmlFor="signaler-message">Précisions (facultatif)
+                <label className="signaler-champ" htmlFor="signaler-message">{t('Précisions (facultatif)')}
                   <textarea id="signaler-message" rows={3} maxLength={1000} value={f.message} onChange={(e) => setF(v => ({ ...v, message: e.target.value }))} />
                 </label>
-                <label className="signaler-champ" htmlFor="signaler-email">Votre email, si vous acceptez d'être recontacté (facultatif)
+                <label className="signaler-champ" htmlFor="signaler-email">{t("Votre email, si vous acceptez d'être recontacté (facultatif)")}
                   <input id="signaler-email" type="email" maxLength={254} value={f.email} onChange={(e) => setF(v => ({ ...v, email: e.target.value }))} />
                 </label>
                 {etat.erreur && <p className="signaler-erreur" role="alert">{etat.erreur}</p>}
-                <button type="submit" className="btn btn-primary" disabled={etat.enCours || !f.motif}>{etat.enCours ? 'Envoi…' : 'Envoyer le signalement'}</button>
+                <button type="submit" className="btn btn-primary" disabled={etat.enCours || !f.motif}>{etat.enCours ? t('Envoi…') : t('Envoyer le signalement')}</button>
               </form>
             )}
           </div>

@@ -86,6 +86,7 @@ router.post('/', reservationLimiter, async (req, res) => {
       nombrePersonnes: Number(nombrePersonnes),
       notes: typeof notes === 'string' ? notes.trim() : '',
       conditions: Conditions.trace(),
+      langue: req.body.langue === 'en' ? 'en' : 'fr',
     });
 
     if (resultat.success) {
