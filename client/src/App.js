@@ -18,6 +18,9 @@ const ResidenceDetail = lazy(() => import(/* webpackChunkName: "residencedetail"
 const Reservation = lazy(() => import(/* webpackChunkName: "reservation" */ './pages/Reservation'));
 const Favorites = lazy(() => import(/* webpackChunkName: "favorites" */ './pages/Favorites'));
 const DevenirPartenaire = lazy(() => import(/* webpackChunkName: "devenirpartenaire" */ './pages/DevenirPartenaire'));
+const ConditionsGenerales = lazy(() => import(/* webpackChunkName: "legal" */ './pages/Legal').then(m => ({ default: m.ConditionsGenerales })));
+const Confidentialite = lazy(() => import(/* webpackChunkName: "legal" */ './pages/Legal').then(m => ({ default: m.Confidentialite })));
+const MentionsLegales = lazy(() => import(/* webpackChunkName: "legal" */ './pages/Legal').then(m => ({ default: m.MentionsLegales })));
 const MesReservations = lazy(() => import(/* webpackChunkName: "mesreservations" */ './pages/MesReservations'));
 const AdminMotDePasse = lazy(() => import(/* webpackChunkName: "adminmotdepasse" */ './pages/AdminMotDePasse'));
 const AdminLogin = lazy(() => import(/* webpackChunkName: "adminlogin" */ './pages/AdminLogin'));
@@ -96,6 +99,9 @@ function App() {
               <Route path="/mes-reservations" element={<MesReservations />} />
               <Route path="/devenir-partenaire" element={<DevenirPartenaire />} />
               <Route path="/devenir-hote" element={<Navigate to="/devenir-partenaire" replace />} />
+              <Route path="/conditions" element={<ConditionsGenerales />} />
+              <Route path="/confidentialite" element={<Confidentialite />} />
+              <Route path="/mentions-legales" element={<MentionsLegales />} />
               <Route path="*" element={<NotFound />} />
             </Route>
 

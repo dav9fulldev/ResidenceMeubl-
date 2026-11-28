@@ -88,6 +88,23 @@ a.contact-item:hover span { color: #fff; text-decoration: underline; }
 
 .footer-bottom p { margin: 0; }
 
+.footer-legal {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 18px;
+}
+
+.footer-legal a {
+  color: rgba(255, 255, 255, 0.7);
+  text-decoration: none;
+}
+
+.footer-legal a:hover,
+.footer-legal a:focus-visible {
+  color: var(--gold);
+  text-decoration: underline;
+}
+
 @media (max-width: 900px) {
   .footer-content { grid-template-columns: 1fr 1fr; }
   .footer-marque { grid-column: 1 / -1; }

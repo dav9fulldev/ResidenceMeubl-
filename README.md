@@ -91,6 +91,27 @@ Les statuts « Réservé » / « Occupé » des résidences se calculent automat
 - Statistiques de visite sans le back-office ni les paramètres d'adresse (les liens « Mes réservations » contiennent une clé d'accès personnelle).
 - Identifiants et clés uniquement dans les variables d'environnement.
 
+### Pages légales et acceptation des conditions
+- Trois pages publiques, liées depuis le pied de page : **Conditions générales** (`/conditions`, dont les conditions propres aux partenaires), **Politique de confidentialité** (`/confidentialite`, loi ivoirienne n° 2013-450) et **Mentions légales** (`/mentions-legales`).
+- Les informations de l'éditeur (raison sociale, forme juridique, capital, RCCM, compte contribuable, siège, directeur de la publication, déclaration ARTCI, email « données personnelles ») se saisissent dans **Paramètres → Informations légales** (administrateur de la plateforme). Un champ vide n'est pas affiché ; les règles d'acompte affichées viennent des Paramètres.
+- Case « J'accepte les conditions générales et la politique de confidentialité » obligatoire pour envoyer une demande de réservation et pour inscrire une entreprise ; l'API refuse sans elle. La version acceptée et la date sont enregistrées (`reservations.conditions`, `entreprises.conditions`).
+- Changer les conditions : modifier `client/src/pages/Legal.js` et, si le changement est important, la date de version dans ce fichier **et** dans `backend/services/Conditions.js`.
+- Les textes sont une base de travail : à faire relire par un juriste avant l'ouverture au public.
+
+### Surveillance des erreurs
+- Toute réponse 5xx de l'API, et toute erreur non gérée du serveur, est enregistrée dans la collection `incidents` (route, message, nombre, première et dernière fois) et envoyée par email à la plateforme.
+- Même erreur : un seul email par heure (les répétitions sont comptées) ; 20 emails par jour au maximum.
+- Destinataire : variable `ALERTES_EMAIL`, sinon l'email des alertes de la plateforme (Paramètres → Emails).
+- Emails, numéros de téléphone, jetons et identifiants MongoDB sont masqués dans les messages enregistrés.
+- Les erreurs des 7 derniers jours apparaissent dans la page **Plateforme** du super admin.
+- `GET /health` interroge aussi la base : 503 si elle ne répond pas. À brancher sur un service de surveillance gratuit (ex. UptimeRobot, vérification toutes les 5 min) pour être prévenu si le site tombe ; cela garde aussi le serveur Render éveillé.
+
+### Sauvegardes
+- Chaque nuit (2 h 30), la tâche GitHub **Sauvegarde de la base** (`.github/workflows/sauvegarde.yml`) copie toute la base, photos et justificatifs compris, dans un fichier **chiffré** (AES-256-GCM) conservé 30 jours dans l'onglet *Actions* du dépôt. Le dépôt étant public, le fichier est illisible sans la phrase secrète.
+- À configurer une fois dans GitHub → *Settings → Secrets and variables → Actions* : `MONGODB_URI`, `SAUVEGARDE_CLE` (phrase secrète de 20 caractères minimum, **à garder aussi dans un gestionnaire de mots de passe** : sans elle, aucune restauration possible) et, si besoin, `MONGODB_DB`. MongoDB Atlas doit accepter les connexions depuis GitHub (*Network Access*). Sans ces secrets, la tâche ne fait rien et l'indique.
+- Sauvegarde à la main : `cd backend && SAUVEGARDE_CLE=… node scripts/sauvegarde.js --sortie sauvegardes`.
+- Restauration : télécharger l'artefact, puis `node scripts/restaurer.js <fichier> --base sankofart_restauration` (lecture seule), ajouter `--appliquer` pour écrire dans cette base vide, vérifier, puis seulement ensuite basculer `MONGODB_DB` ou restaurer en production avec `--ecraser`.
+
 ### Service client (comptes des utilisateurs)
 
 > **Vocabulaire.** Les **clients** de BABI RESIDENCE sont les **partenaires** (entreprises qui publient leurs résidences). Les voyageurs qui réservent sont des **utilisateurs** de la plateforme, et les **clients des partenaires**. « Service client » est le nom du module qui gère leurs comptes.

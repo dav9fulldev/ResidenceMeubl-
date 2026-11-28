@@ -21,3 +21,7 @@ client/build/
 
 # Fichiers temporaires Office
 ~$*
+
+# Sauvegardes chiffrées de la base (scripts/sauvegarde.js)
+sauvegardes/
+*.sauvegarde

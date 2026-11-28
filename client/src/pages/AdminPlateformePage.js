@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { Link, Navigate } from 'react-router-dom';
-import { FaBuilding, FaShieldAlt, FaFlag, FaCoins, FaCalendarAlt, FaExchangeAlt, FaCheckCircle, FaExclamationTriangle, FaArrowRight } from 'react-icons/fa';
+import { FaBuilding, FaShieldAlt, FaFlag, FaCoins, FaCalendarAlt, FaExchangeAlt, FaCheckCircle, FaExclamationTriangle, FaArrowRight, FaBug } from 'react-icons/fa';
 import { API_BASE_URL } from '../config/api';
 import { useResidences } from '../context/ResidencesContext';
 import { useCompte } from '../context/CompteContext';
@@ -13,9 +13,11 @@ const AdminPlateformePage = () => {
   const { compte, recharger } = useCompte();
   const [d, setD] = useState(null);
   const [erreur, setErreur] = useState('');
+  const [incidents, setIncidents] = useState(null);
 
   const charger = useCallback(async () => {
     try { setD((await adminRequest(`${API_BASE_URL}/admin/plateforme/apercu`)).data); } catch (e) { setErreur(e.message); }
+    adminRequest(`${API_BASE_URL}/admin/plateforme/incidents`).then(r => setIncidents(r.data)).catch(() => setIncidents(null));
   }, [adminRequest]);
   useEffect(() => { charger(); }, [charger]);
 
@@ -48,7 +50,31 @@ const AdminPlateformePage = () => {
         {carte('/admin/finances', <FaCoins />, 'À reverser aux entreprises', fcfa(d.finances.versable), `${d.finances.reversementsEnAttente.nombre} reversement(s) en attente`, d.finances.reversementsEnAttente.nombre > 0)}
       </div>
       <p className={d.finances.balanceEquilibree ? 'fin-ok' : 'fin-alerte'}>{d.finances.balanceEquilibree ? <><FaCheckCircle /> Registre financier équilibré</> : <><FaExclamationTriangle /> Registre financier déséquilibré : ouvrez Finances → Rapprochement</>}</p>
+      {incidents && <Incidents liste={incidents} />}
     </div>
+  );
+};
+
+const dateHeure = (d) => new Date(d).toLocaleString('fr-FR', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+
+/** Erreurs serveur des 7 derniers jours (le détail complet arrive par email et dans les journaux Render). */
+const Incidents = ({ liste }) => {
+  const recents = liste.filter(i => Date.now() - new Date(i.derniereFois).getTime() < 7 * 86400000);
+  return (
+    <section className="adm-carte fin-tableau plat-incidents" aria-labelledby="incidents-titre">
+      <h2 id="incidents-titre"><FaBug aria-hidden="true" /> Erreurs du serveur (7 derniers jours)</h2>
+      {recents.length === 0 ? <p className="fin-ok"><FaCheckCircle /> Aucune erreur.</p> : (
+        <table>
+          <thead><tr><th scope="col">Où</th><th scope="col">Erreur</th><th scope="col">Fois</th><th scope="col">Dernière</th></tr></thead>
+          <tbody>
+            {recents.map(i => (
+              <tr key={i._id}><td><code>{i.route}</code></td><td>{i.message}</td><td>{i.nombre}</td><td>{dateHeure(i.derniereFois)}</td></tr>
+            ))}
+          </tbody>
+        </table>
+      )}
+      <p className="verif-aide">Chaque nouvelle erreur est aussi envoyée par email (une fois par heure au plus pour la même erreur).</p>
+    </section>
   );
 };
 

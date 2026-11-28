@@ -136,13 +136,16 @@ class EntrepriseService {
     if (motDePasse.length < MOT_DE_PASSE_MIN || motDePasse.length > 200) {
       throw new ErreurEntreprise(`Le mot de passe doit contenir au moins ${MOT_DE_PASSE_MIN} caractères`);
     }
+    const Conditions = require('./Conditions');
+    if (!Conditions.acceptees(donnees)) throw new ErreurEntreprise(Conditions.MESSAGE);
     if (await this.utilisateurs.findOne({ email: { $eq: email } })) {
       throw new ErreurEntreprise('Un compte existe déjà avec cette adresse email', 409);
     }
 
     const id = nouvelId();
     const maintenant = new Date();
-    await this.entreprises.insertOne({ _id: id, nom: entreprise, statut: 'en_attente', telephone, creeLe: maintenant });
+    // Conditions générales (dont les conditions partenaires) acceptées à l'inscription
+    await this.entreprises.insertOne({ _id: id, nom: entreprise, statut: 'en_attente', telephone, creeLe: maintenant, conditions: { ...Conditions.trace(maintenant), par: email } });
     // Email à confirmer avec le code reçu (les comptes créés avant n'ont pas ce champ : vérifiés)
     const utilisateur = { _id: crypto.randomUUID(), entrepriseId: id, email, prenom, nom, telephone, role: 'proprietaire', motDePasse: hacher(motDePasse), emailVerifie: false, creeLe: maintenant };
     try {

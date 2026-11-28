@@ -66,11 +66,18 @@ const jourDansNJours = (n) => {
   return d.toISOString().slice(0, 10);
 };
 
+// Formulaires qui exigent l'acceptation des conditions générales : la case est cochée par défaut
+// (un test qui vérifie le refus envoie accepteConditions: false)
+const AVEC_CONDITIONS = new Set(['/api/reservations', '/api/entreprises/inscription']);
 const api = async (path, options = {}) => {
+  let { body } = options;
+  if (options.method === 'POST' && AVEC_CONDITIONS.has(path) && body && typeof body === 'object' && !('accepteConditions' in body)) {
+    body = { ...body, accepteConditions: true };
+  }
   const res = await fetch(baseUrl + path, {
     ...options,
     headers: { 'Content-Type': 'application/json', ...options.headers },
-    body: options.body ? JSON.stringify(options.body) : undefined,
+    body: body ? JSON.stringify(body) : undefined,
   });
   return { status: res.status, body: await res.json() };
 };
@@ -119,6 +126,13 @@ test('cycle de réservation : prix, chevauchement, annulation', async () => {
   const creation = await api('/api/reservations', { method: 'POST', body: nouvelleReservation() });
   assert.equal(creation.status, 201, JSON.stringify(creation.body));
   const id = creation.body.data.id;
+  // Conditions générales : acceptation obligatoire, version et date enregistrées
+  const sansConditions = await api('/api/reservations', { method: 'POST', body: nouvelleReservation({ accepteConditions: false, dateArrivee: jourDansNJours(300), dateDepart: jourDansNJours(302) }) });
+  assert.equal(sansConditions.status, 400);
+  assert.match(sansConditions.body.message, /conditions générales/);
+  const conditions = (await db.collection('reservations').findOne({ id })).conditions;
+  assert.equal(conditions.version, require('../services/Conditions').VERSION);
+  assert.ok(conditions.accepteesLe instanceof Date);
 
   // Lecture d'une réservation : réservée à l'admin (coordonnées du client)
   const detail = await api(`/api/reservations/${id}`, { headers: await connexionAdmin() });
@@ -1092,6 +1106,7 @@ test('politique de remboursement par paliers : 100 % pendant 5 jours, puis 50 %,
   const geste = await api(`/api/reservations/${id}/remboursement/relancer`, { method: 'POST', headers: headersAdmin });
   assert.equal(geste.body.data.remboursement.statut, 'rembourse');
   assert.deepEqual(retours, ['E2E-P']);
+
 });
 
 test('paramètres réglables depuis le back-office (admin uniquement, valeurs contrôlées)', async (t) => {
@@ -1501,8 +1516,12 @@ test('multi-entreprises : inscription, cloisonnement des données, validation et
   // Inscription : validations
   assert.equal((await api('/api/entreprises/inscription', { method: 'POST', body: { ...inscription, motDePasse: 'court' } })).status, 400);
   assert.equal((await api('/api/entreprises/inscription', { method: 'POST', body: { ...inscription, email: 'pas-un-email' } })).status, 400);
+  assert.equal((await api('/api/entreprises/inscription', { method: 'POST', body: { ...inscription, accepteConditions: false } })).status, 400, 'conditions non acceptées');
   const ins = await api('/api/entreprises/inscription', { method: 'POST', body: inscription });
   assert.equal(ins.status, 201, JSON.stringify(ins.body));
+  const traceConditions = (await db.collection('entreprises').findOne({ _id: ins.body.data.entreprise.id })).conditions;
+  assert.equal(traceConditions.version, require('../services/Conditions').VERSION);
+  assert.equal(traceConditions.par, 'gestion@villaslagune.ci');
   assert.equal(ins.body.data.entreprise.statut, 'en_attente');
   assert.equal(ins.body.data.email, 'gestion@villaslagune.ci');
   assert.equal(ins.body.data.verificationRequise, true);
@@ -2975,4 +2994,74 @@ test('partenaires : résumé de la semaine le lundi, une fois, désactivable par
   await db.collection('resumes_hebdo').deleteMany({ entrepriseId: ent });
   await ResumeService.envoyer({ emails: faux, maintenant: lundiProchain });
   assert.equal(envois.length, 1);
+});
+
+test('surveillance : erreur 500 enregistrée sans données personnelles, un seul email par heure ; /health vérifie la base', async (t) => {
+  const Surveillance = require('../services/Surveillance');
+  const ResidenceService = require('../services/ResidenceService');
+  const envoyes = [];
+  const emails = ReservationService.emailService;
+  const original = emails.sendIncident;
+  emails.sendIncident = async (incident) => { envoyes.push(incident); };
+  Surveillance.actifEnTest = true;
+  Surveillance._reinitialiser();
+  t.after(() => { emails.sendIncident = original; Surveillance.actifEnTest = false; });
+  Surveillance.installer({ processus: false }); // déjà fait par server.js : sans effet
+
+  t.mock.method(ResidenceService, 'getResidencePublique', async () => { throw new Error('Panne pour awa.kone@example.com au +225 07 08 09 10 11'); });
+  const attendre = () => new Promise(r => setTimeout(r, 80));
+  assert.equal((await api('/api/residences/3')).status, 500);
+  await attendre();
+  assert.equal((await api('/api/residences/4')).status, 500);
+  await attendre();
+
+  const incidents = await db.collection('incidents').find({}).toArray();
+  assert.equal(incidents.length, 1, 'même route, même erreur : un seul incident');
+  const [inc] = incidents;
+  assert.equal(inc.route, 'GET /api/residences/:id');
+  assert.equal(inc.nombre, 2);
+  assert.equal(inc.statut, 500);
+  assert.ok(!inc.message.includes('awa.kone') && !inc.message.includes('07 08 09'), inc.message);
+  assert.match(inc.message, /\[email\]/);
+  assert.equal(envoyes.length, 1, 'un seul email par heure pour la même erreur');
+
+  // Une heure plus tard : nouvel email
+  await Surveillance.signaler({ route: inc.route, message: inc.message }, { emails, maintenant: new Date(Date.now() + 61 * 60 * 1000) });
+  assert.equal(envoyes.length, 2);
+
+  // Les erreurs 4xx ne sont pas des incidents
+  t.mock.restoreAll();
+  assert.equal((await api('/api/residences/999999')).status, 404);
+  await attendre();
+  assert.equal(await db.collection('incidents').countDocuments(), 1);
+
+  // Liste pour la plateforme, réservée au super admin
+  const liste = await api('/api/admin/plateforme/incidents', { headers: await connexionAdmin() });
+  assert.equal(liste.status, 200);
+  assert.equal(liste.body.data[0].route, 'GET /api/residences/:id');
+  assert.ok(!('pile' in liste.body.data[0]));
+  assert.equal((await api('/api/admin/plateforme/incidents')).status, 401);
+
+  const sante = await api('/health');
+  assert.equal(sante.status, 200);
+  assert.equal(sante.body.base, 'ok');
+  await db.collection('incidents').deleteMany({});
+});
+
+test('sauvegarde : export complet chiffré, illisible sans la phrase secrète, restauration à l\'identique', async () => {
+  const { chiffrer, dechiffrer, exporter } = require('../scripts/sauvegarde');
+  const zlib = require('node:zlib');
+  const { EJSON } = require('mongodb').BSON;
+  const phrase = randomBytes(16).toString('hex');
+  const { texte, compte } = await exporter(db.base());
+  assert.ok(compte.residences > 0 && compte.reservations > 0);
+  const fichier = chiffrer(zlib.gzipSync(Buffer.from(texte)), phrase);
+  assert.ok(!fichier.includes(Buffer.from('residences')), 'rien de lisible dans le fichier');
+  assert.throws(() => dechiffrer(fichier, `${phrase}x`), /Phrase secrète incorrecte/);
+  assert.throws(() => chiffrer(Buffer.from('x'), 'courte'), /20 caractères/);
+  const relu = zlib.gunzipSync(dechiffrer(fichier, phrase)).toString();
+  assert.equal(relu, texte);
+  // Types MongoDB conservés (dates, ObjectId, binaires GridFS)
+  const premiere = relu.split('\n').map(l => EJSON.parse(l, { relaxed: false })).find(l => l.c === 'reservations');
+  assert.ok(premiere.d.dateCreation instanceof Date);
 });

@@ -20,6 +20,11 @@ if (process.env.NODE_ENV === 'production' || process.env.TRUST_PROXY) {
   app.set('trust proxy', Number(process.env.TRUST_PROXY) || 1);
 }
 
+// ✅ Surveillance des erreurs : réponses 5xx et erreurs non gérées enregistrées et signalées par email
+const Surveillance = require('./services/Surveillance');
+Surveillance.installer({ processus: require.main === module });
+app.use(Surveillance.middleware());
+
 // ✅ Logger toutes les requêtes
 if (process.env.NODE_ENV !== 'test') {
   // Format « combined » avec l'IP réelle du visiteur
@@ -188,10 +193,19 @@ app.use('/api/entreprises', require('./routes/entreprises'));
 app.use('/api/client', clientRoutes);
 
 // ✅ Route de santé
-app.get('/health', (req, res) => {
-  res.json({
-    success: true,
-    message: 'BABI RESIDENCE API - Opérationnel',
+// Vérifie aussi la base : un service de surveillance (ex. UptimeRobot) peut alerter sur un 503
+app.get('/health', async (req, res) => {
+  let base = false;
+  try {
+    await require('./db').ping();
+    base = true;
+  } catch {
+    // base injoignable : 503 ci-dessous
+  }
+  res.status(base ? 200 : 503).json({
+    success: base,
+    message: base ? 'BABI RESIDENCE API - Opérationnel' : 'Base de données injoignable',
+    base: base ? 'ok' : 'injoignable',
     timestamp: new Date().toISOString(),
     version: '1.0.0'
   });
@@ -230,6 +244,7 @@ app.use((error, req, res, next) => {
   if (error.type === 'entity.parse.failed') {
     return res.status(400).json({ success: false, message: 'Requête invalide' });
   }
+  Surveillance.noterErreur(error);
   console.error('❌ Erreur globale:', error);
   
   if (error.message === 'Non autorisé par CORS') {

@@ -30,6 +30,7 @@ const versDocument = (reservation) => ({
   dateCreation: reservation.dateCreation,
   notes: reservation.notes,
   prixTotal: reservation.prixTotal,
+  conditions: reservation.conditions || null,
   demandeAnnulation: null,
   acompte: null,
   paiements: [],

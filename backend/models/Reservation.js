@@ -27,6 +27,8 @@ class Reservation {
     this.dateCreation = data.dateCreation || new Date();
     this.notes = data.notes || '';
     this.prixTotal = data.prixTotal;
+    // Acceptation des conditions générales : version et date (voir services/Conditions.js)
+    this.conditions = data.conditions || null;
   }
 
   // Générer un ID unique

@@ -595,6 +595,33 @@ class EmailService {
     }));
   }
 
+  // ---------- Surveillance ----------
+
+  /** Erreur serveur en production (voir Surveillance) : à la plateforme, ou à ALERTES_EMAIL. */
+  async sendIncident(incident) {
+    const Tenant = require('./Tenant');
+    const quand = (d) => new Date(d).toLocaleString('fr-FR', { timeZone: 'Africa/Abidjan' });
+    await Tenant.run(Tenant.PRINCIPALE, () => this.envoyer({
+      to: (process.env.ALERTES_EMAIL || '').trim() || this.destinataireAdmin,
+      subject: `⚠️ Erreur sur le serveur : ${incident.route}`.slice(0, 150),
+      html: this.gabarit({
+        titre: 'Erreur sur le serveur',
+        prevue: incident.message,
+        contenu: `<p style="margin:0;">Une erreur s'est produite sur l'API. Vous ne recevrez pas d'autre email pour cette même erreur pendant une heure ; les répétitions sont comptées.</p>
+          ${this.details([
+            ['Où', esc(incident.route)],
+            ...(incident.statut ? [['Réponse', esc(String(incident.statut))]] : []),
+            ['Erreur', esc(incident.message)],
+            ['Occurrences', esc(String(incident.nombre))],
+            ['Première fois', esc(quand(incident.premiereFois))],
+            ['Dernière fois', esc(quand(incident.derniereFois))],
+          ])}
+          ${incident.pile ? `<pre style="white-space:pre-wrap;font-size:12px;background:#f4f4f4;padding:12px;border-radius:6px;margin:16px 0 0;">${esc(incident.pile.slice(0, 1500))}</pre>` : ''}
+          <p style="margin:16px 0 0;font-size:13px;color:#666;">Journaux complets : tableau de bord Render, onglet « Logs ».</p>`,
+      }),
+    }));
+  }
+
   // ---------- Vérification des résidences ----------
 
   async sendAlerteVerification(residence, evenement, signalement = null) {
