@@ -103,6 +103,11 @@ Les statuts « Réservé » / « Occupé » des résidences se calculent automat
 - Le prix d'un séjour est calculé par l'API (`backend/services/Tarifs.js`, `GET /api/residences/:id/devis`) : la fiche résidence et la page de réservation affichent ce devis, la réservation enregistre le même montant et son détail (`reservations.tarification`).
 - Liens « Courte durée », « Longue durée », « Résidences de standing » du pied de page : `/residences?sejour=court|long|standing` (standing = le quart le plus cher du catalogue).
 
+### Version anglaise du site
+- Bouton **FR / EN** dans l'en-tête ; le choix est gardé sur l'appareil, et la langue du navigateur décide à la première visite. Tout le parcours du voyageur est traduit (accueil, recherche, fiche, réservation, paiement, « Mes réservations », messages, facture).
+- Traductions dans `client/src/i18n/en/*.js` : la clé est le texte français exact (`t('Nos résidences')`), un texte non traduit s'affiche en français. Dates et montants au format de la langue.
+- La réservation enregistre la langue (`reservations.langue`) : les emails au voyageur partent dans sa langue (`backend/services/Langue.js`, `backend/services/i18n/en.js`). Les emails aux partenaires, l'espace partenaire et les pages légales (texte qui fait foi) restent en français ; les contenus saisis par les partenaires (noms, descriptions) ne sont pas traduits.
+
 ### Notifications sur le téléphone du partenaire
 - Paramètres → **Notifications** → « Activer les notifications » : nouvelle demande de réservation, message d'un voyageur, acompte reçu, demande d'annulation, sur chaque appareil activé (en plus des emails). Toucher la notification ouvre la bonne page.
 - Web Push (`web-push`, `backend/services/PushService.js`, service worker `client/public/admin/sw.js`). Clés VAPID : `VAPID_PUBLIC_KEY` / `VAPID_PRIVATE_KEY` (et `VAPID_SUBJECT`, ex. `mailto:contact@…`) si définies, sinon générées une fois et gardées en base.

@@ -8,6 +8,7 @@ import ResidenceCard from '../components/ResidenceCard';
 import useEtablissement from '../hooks/useEtablissement';
 import './Home.css';
 import useSeo from '../hooks/useSeo';
+import useLangue from '../i18n';
 
 // Vidéo légère sur téléphone (720p, ~1 Mo), plus nette sur ordinateur (1080p, ~2,4 Mo), sans son
 const VIDEO_MOBILE = '/videos/hero-mobile.mp4';
@@ -85,6 +86,7 @@ const HeroVideo = () => {
 };
 
 const Home = () => {
+  const { t, langue, pluriel } = useLangue();
   useSeo({});
   const navigate = useNavigate();
   const { residences } = useResidences();
@@ -100,7 +102,7 @@ const Home = () => {
     .slice(0, 6);
   const quartiers = [...new Set(residences.map(r => r.neighborhood).filter(Boolean))].sort();
   const noteMoyenne = residences.length
-    ? (residences.reduce((t, r) => t + (Number(r.rating) || 0), 0) / residences.length).toFixed(1).replace('.', ',')
+    ? (residences.reduce((t, r) => t + (Number(r.rating) || 0), 0) / residences.length).toFixed(1).replace('.', langue === 'en' ? '.' : ',')
     : null;
   const departMin = (() => {
     if (!recherche.arrivee) return aujourdHui;
@@ -135,49 +137,49 @@ const Home = () => {
         <div className="hero-overlay"></div>
         <div className="hero-content">
           <div className="hero-text">
-            <span className="surtitre hero-surtitre">Réservez. Séjournez. Profitez.</span>
-            <h1>Le confort d'un hôtel, la liberté d'un chez-soi</h1>
-            <p>{etab.slogan ? `${String(etab.slogan).replace(/[.!\s]+$/, '')}. ` : ''}Appartements et villas entièrement équipés, réservés en quelques minutes, sans paiement avant notre confirmation.</p>
+            <span className="surtitre hero-surtitre">{t('Réservez. Séjournez. Profitez.')}</span>
+            <h1>{t('Le confort d\'un hôtel, la liberté d\'un chez-soi')}</h1>
+            <p>{etab.slogan ? `${String(etab.slogan).replace(/[.!\s]+$/, '')}. ` : ''}{t('Appartements et villas entièrement équipés, réservés en quelques minutes, sans paiement avant notre confirmation.')}</p>
           </div>
         </div>
       </section>
 
       {/* Recherche par dates */}
       <div className="container">
-        <form className="home-recherche" onSubmit={chercher} aria-label="Rechercher une résidence disponible">
+        <form className="home-recherche" onSubmit={chercher} aria-label={t('Rechercher une résidence disponible')}>
           <label className="hr-champ">
-            <span><FaCalendarAlt aria-hidden="true" /> Arrivée</span>
+            <span><FaCalendarAlt aria-hidden="true" /> {t('Arrivée')}</span>
             <input type="date" min={aujourdHui} value={recherche.arrivee} onChange={maj('arrivee')} />
           </label>
           <label className="hr-champ">
-            <span><FaCalendarAlt aria-hidden="true" /> Départ</span>
+            <span><FaCalendarAlt aria-hidden="true" /> {t('Départ')}</span>
             <input type="date" min={departMin} value={recherche.depart} onChange={maj('depart')} />
           </label>
           <label className="hr-champ">
-            <span><FaUsers aria-hidden="true" /> Personnes</span>
+            <span><FaUsers aria-hidden="true" /> {t('Personnes')}</span>
             <select value={recherche.personnes} onChange={maj('personnes')}>
-              {[1, 2, 3, 4, 5, 6, 7, 8].map(n => <option key={n} value={n}>{n} personne{n > 1 ? 's' : ''}</option>)}
+              {[1, 2, 3, 4, 5, 6, 7, 8].map(n => <option key={n} value={n}>{pluriel(n, 'personne', 'personnes')}</option>)}
             </select>
           </label>
           <label className="hr-champ">
-            <span><FaMapMarkerAlt aria-hidden="true" /> Quartier</span>
+            <span><FaMapMarkerAlt aria-hidden="true" /> {t('Quartier')}</span>
             <select value={recherche.quartier} onChange={maj('quartier')}>
-              <option value="">Tous les quartiers</option>
+              <option value="">{t('Tous les quartiers')}</option>
               {quartiers.map(q => <option key={q} value={q}>{q}</option>)}
             </select>
           </label>
           <button type="submit" className="btn btn-primary hr-bouton">
-            <FaSearch aria-hidden="true" /> Voir les disponibilités
+            <FaSearch aria-hidden="true" /> {t('Voir les disponibilités')}
           </button>
         </form>
 
         {/* Chiffres clés */}
         {residences.length > 0 && (
           <ul className="home-chiffres">
-            <li><b>{residences.length}</b><span>résidences meublées</span></li>
-            <li><b>{quartiers.length}</b><span>quartiers d'Abidjan</span></li>
-            {noteMoyenne && <li><b>{noteMoyenne}<small>/5</small></b><span>note moyenne</span></li>}
-            <li><b>0 FCFA</b><span>à payer avant confirmation</span></li>
+            <li><b>{residences.length}</b><span>{t('résidences meublées')}</span></li>
+            <li><b>{quartiers.length}</b><span>{t('quartiers d\'Abidjan')}</span></li>
+            {noteMoyenne && <li><b>{noteMoyenne}<small>/5</small></b><span>{t('note moyenne')}</span></li>}
+            <li><b>0 FCFA</b><span>{t('à payer avant confirmation')}</span></li>
           </ul>
         )}
       </div>
@@ -186,9 +188,9 @@ const Home = () => {
       <section className="featured-residences">
         <div className="container">
           <div className="section-header">
-            <span className="surtitre">Disponibles en ce moment</span>
-            <h2>Nos résidences</h2>
-            <p>Une sélection de logements prêts à vous accueillir, du studio à la villa.</p>
+            <span className="surtitre">{t('Disponibles en ce moment')}</span>
+            <h2>{t('Nos résidences')}</h2>
+            <p>{t('Une sélection de logements prêts à vous accueillir, du studio à la villa.')}</p>
           </div>
           <div className="rc-grille featured-grid">
             {vedettes.map((residence, i) => (
@@ -197,7 +199,7 @@ const Home = () => {
           </div>
           <div className="view-all-container">
             <Link to="/residences" className="btn btn-outline btn-large">
-              Voir les {residences.length || ''} résidences
+              {residences.length ? t('Voir les {n} résidences', { n: residences.length }) : t('Voir les résidences')}
               <FaArrowRight />
             </Link>
           </div>
@@ -208,29 +210,29 @@ const Home = () => {
       <section className="features">
         <div className="container">
           <div className="section-header">
-            <span className="surtitre">Pourquoi choisir BABI RESIDENCE</span>
-            <h2>Un séjour sans souci</h2>
+            <span className="surtitre">{t('Pourquoi choisir BABI RESIDENCE')}</span>
+            <h2>{t('Un séjour sans souci')}</h2>
           </div>
           <div className="features-grid">
             <div className="feature-card">
               <span className="feature-icone"><FaCouch /></span>
-              <h3>Entièrement équipées</h3>
-              <p>Climatisation, WiFi, cuisine équipée : vous posez vos valises, tout est prêt.</p>
+              <h3>{t('Entièrement équipées')}</h3>
+              <p>{t('Climatisation, WiFi, cuisine équipée : vous posez vos valises, tout est prêt.')}</p>
             </div>
             <div className="feature-card">
               <span className="feature-icone"><FaMapMarkedAlt /></span>
-              <h3>Quartiers recherchés</h3>
-              <p>Cocody, Plateau, Riviera… au plus près des affaires et des loisirs.</p>
+              <h3>{t('Quartiers recherchés')}</h3>
+              <p>{t('Cocody, Plateau, Riviera… au plus près des affaires et des loisirs.')}</p>
             </div>
             <div className="feature-card">
               <span className="feature-icone"><FaShieldAlt /></span>
-              <h3>Paiement sécurisé</h3>
-              <p>Acompte réglé par PI-SPI (BCEAO) seulement après notre confirmation.</p>
+              <h3>{t('Paiement sécurisé')}</h3>
+              <p>{t('Acompte réglé par PI-SPI (BCEAO) seulement après notre confirmation.')}</p>
             </div>
             <div className="feature-card">
               <span className="feature-icone"><FaHeadset /></span>
-              <h3>Une équipe disponible</h3>
-              <p>Un interlocuteur joignable avant et pendant votre séjour.</p>
+              <h3>{t('Une équipe disponible')}</h3>
+              <p>{t('Un interlocuteur joignable avant et pendant votre séjour.')}</p>
             </div>
           </div>
         </div>
@@ -240,11 +242,11 @@ const Home = () => {
       <section className="cta">
         <div className="container">
           <div className="cta-content">
-            <h2>Votre prochain séjour commence ici</h2>
-            <p>Choisissez vos dates : nous confirmons la disponibilité, puis vous réglez l'acompte en toute sécurité.</p>
+            <h2>{t('Votre prochain séjour commence ici')}</h2>
+            <p>{t('Choisissez vos dates : nous confirmons la disponibilité, puis vous réglez l\'acompte en toute sécurité.')}</p>
             <div className="cta-boutons">
               <Link to="/residences" className="btn btn-gold btn-large">
-                Réserver une résidence
+                {t('Réserver une résidence')}
                 <FaArrowRight />
               </Link>
               {etab.telephone && (

@@ -32,6 +32,7 @@ const versDocument = (reservation) => ({
   prixTotal: reservation.prixTotal,
   // Détail du prix au moment de la réservation (saisons, réduction)
   tarification: reservation.tarification || null,
+  langue: reservation.langue || 'fr',
   conditions: reservation.conditions || null,
   demandeAnnulation: null,
   acompte: null,

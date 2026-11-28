@@ -1,4 +1,5 @@
 import React from 'react';
+import { t } from '../i18n';
 
 /**
  * Filet de sécurité : une erreur d'affichage montre un message et un bouton
@@ -28,11 +29,11 @@ class ErrorBoundary extends React.Component {
     return (
       <div className="not-found" role="alert">
         <div className="not-found-carte">
-          <h1>Un problème est survenu</h1>
-          <p>Cette page n'a pas pu s'afficher. Rechargez-la ; si le problème continue, revenez à l'accueil.</p>
+          <h1>{t('Un problème est survenu')}</h1>
+          <p>{t('Cette page n\'a pas pu s\'afficher. Rechargez-la ; si le problème continue, revenez à l\'accueil.')}</p>
           <div className="not-found-actions">
-            <button type="button" className="btn btn-primary" onClick={() => window.location.reload()}>Recharger</button>
-            <a href="/" className="btn btn-outline">Accueil</a>
+            <button type="button" className="btn btn-primary" onClick={() => window.location.reload()}>{t('Recharger')}</button>
+            <a href="/" className="btn btn-outline">{t('Accueil')}</a>
           </div>
         </div>
       </div>

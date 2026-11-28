@@ -392,3 +392,25 @@
   .header-hote { display: none; }
   .nav-item-hote { display: block; }
 }
+
+/* Choix de la langue (FR / EN) */
+.langue-toggle {
+  min-width: 40px;
+  height: 34px;
+  padding: 0 10px;
+  border: 1.5px solid var(--border);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-size: 0.8rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  cursor: pointer;
+}
+
+.langue-toggle:hover,
+.langue-toggle:focus-visible {
+  border-color: var(--gold);
+  color: var(--gold-ink);
+}

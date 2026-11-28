@@ -2,6 +2,7 @@ import React, { useEffect } from 'react';
 import { Link } from 'react-router-dom';
 import useEtablissement from '../hooks/useEtablissement';
 import useSeo from '../hooks/useSeo';
+import useLangue from '../i18n';
 import './Legal.css';
 
 /**
@@ -25,14 +26,18 @@ const Mail = ({ adresse }) => (adresse ? <a href={`mailto:${adresse}`}>{adresse}
 const Ligne = ({ libelle, children }) => (children ? <div><dt>{libelle}</dt><dd>{children}</dd></div> : null);
 
 const PageLegale = ({ titre, intro, children }) => {
+  const { langue } = useLangue();
   useSeo({ titre });
   useEffect(() => { window.scrollTo(0, 0); }, [titre]);
   return (
     <div className="legal-page">
-      <div className="container legal-contenu">
+      <div className="container legal-contenu" lang="fr">
         <p className="surtitre">Informations légales</p>
         <h1>{titre}</h1>
         <p className="legal-version">Version du {dateVersion}</p>
+        {langue === 'en' && (
+          <p className="legal-anglais" lang="en">This page is only available in French, which is the legally binding version. Questions? Contact us using the details at the bottom of the page.</p>
+        )}
         {intro && <p className="legal-intro">{intro}</p>}
         {children}
         <nav className="legal-autres" aria-label="Autres pages légales">

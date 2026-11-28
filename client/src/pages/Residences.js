@@ -8,9 +8,11 @@ import ResidenceCard from '../components/ResidenceCard';
 import { scoreIci } from '../utils/booster';
 import './Residences.css';
 import useSeo from '../hooks/useSeo';
+import useLangue from '../i18n';
 
 const Residences = () => {
-  useSeo({ titre: 'Nos résidences meublées à Abidjan', description: 'Appartements et villas meublés à Abidjan, vérifiés par notre équipe : comparez les prix, les quartiers et les avis, réservez en ligne.' });
+  const { t, locale, pluriel } = useLangue();
+  useSeo({ titre: t('Nos résidences meublées à Abidjan'), description: t('Appartements et villas meublés à Abidjan, vérifiés par notre équipe : comparez les prix, les quartiers et les avis, réservez en ligne.') });
   const [searchQuery, setSearchQuery] = useState('');
   const [filters, setFilters] = useState({
     priceMin: '',
@@ -62,7 +64,7 @@ const Residences = () => {
     && (!quartier || r.neighborhood === quartier)
     && criteresSejour(r);
   const effacerCriteres = () => setParams({}, { replace: true });
-  const dateLisible = (d) => new Date(`${d}T00:00:00`).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long' });
+  const dateLisible = (d) => new Date(`${d}T00:00:00`).toLocaleDateString(locale(), { day: 'numeric', month: 'long' });
   const requete = new URLSearchParams(Object.entries({ arrivee, depart, personnes: personnes || '' }).filter(([, v]) => v)).toString();
 
   // Filtrage en direct pour un ou deux mots (« Cocody », « studio »).
@@ -115,8 +117,8 @@ const Residences = () => {
       <div className="container">
         {/* En-tête de la page */}
         <div className="page-header">
-          <h1>Nos Résidences</h1>
-          <p>Découvrez notre sélection de résidences meublées d'exception</p>
+          <h1>{t('Nos résidences')}</h1>
+          <p>{t("Découvrez notre sélection de résidences meublées d'exception")}</p>
         </div>
 
         {/* Barre de recherche unique : filtrage en direct + IA (Entrée, Trouver, micro) */}
@@ -135,7 +137,7 @@ const Residences = () => {
           <div className="filters-panel">
             <div className="filters-grid">
               <div className="filter-group">
-                <label>Prix minimum (FCFA)</label>
+                <label>{t('Prix minimum (FCFA)')}</label>
                 <input
                   type="number"
                   name="priceMin"
@@ -147,7 +149,7 @@ const Residences = () => {
               </div>
 
               <div className="filter-group">
-                <label>Prix maximum (FCFA)</label>
+                <label>{t('Prix maximum (FCFA)')}</label>
                 <input
                   type="number"
                   name="priceMax"
@@ -159,29 +161,29 @@ const Residences = () => {
               </div>
 
               <div className="filter-group">
-                <label>Nombre de chambres</label>
+                <label>{t('Nombre de chambres')}</label>
                 <select
                   name="bedrooms"
                   value={filters.bedrooms}
                   onChange={handleFilterChange}
                   className="filter-select"
                 >
-                  <option value="">Toutes</option>
+                  <option value="">{t('Toutes')}</option>
                   {bedroomOptions.map(num => (
-                    <option key={num} value={num}>{num}+ chambres</option>
+                    <option key={num} value={num}>{t('{n}+ chambres', { n: num })}</option>
                   ))}
                 </select>
               </div>
 
               <div className="filter-group">
-                <label>Ville</label>
+                <label>{t('Ville')}</label>
                 <select
                   name="city"
                   value={filters.city}
                   onChange={handleFilterChange}
                   className="filter-select"
                 >
-                  <option value="">Toutes les villes</option>
+                  <option value="">{t('Toutes les villes')}</option>
                   {cities.map(city => (
                     <option key={city} value={city}>{city}</option>
                   ))}
@@ -189,25 +191,25 @@ const Residences = () => {
               </div>
 
               <div className="filter-group">
-                <label>Disponibilité</label>
+                <label>{t('Disponibilité')}</label>
                 <select
                   name="availability"
                   value={filters.availability}
                   onChange={handleFilterChange}
                   className="filter-select"
                 >
-                  <option value="">Toutes les disponibilités</option>
-                  <option value="disponible">Disponible</option>
-                  <option value="occupé">Occupé</option>
-                  <option value="réservé">Réservé</option>
-                  <option value="maintenance">Maintenance</option>
+                  <option value="">{t('Toutes les disponibilités')}</option>
+                  <option value="disponible">{t('Disponible')}</option>
+                  <option value="occupé">{t('Occupé')}</option>
+                  <option value="réservé">{t('Réservé')}</option>
+                  <option value="maintenance">{t('Maintenance')}</option>
                 </select>
               </div>
             </div>
 
             <div className="filters-actions">
               <button className="btn btn-secondary" onClick={clearFilters}>
-                Effacer les filtres
+                {t('Effacer les filtres')}
               </button>
             </div>
           </div>
@@ -219,9 +221,9 @@ const Residences = () => {
         ) : (
         <div className="results-info">
           <p>
-            {filteredResidences.length} résidence{filteredResidences.length > 1 ? 's' : ''} trouvée{filteredResidences.length > 1 ? 's' : ''}
-            {rechercheDirecte && ` pour "${rechercheDirecte}"`}
-            {estUnePhrase && ' · appuyez sur Entrée pour lancer la recherche intelligente ✨'}
+            {t(filteredResidences.length > 1 ? '{n} résidences trouvées' : '{n} résidence trouvée', { n: filteredResidences.length })}
+            {rechercheDirecte && t(' pour "{texte}"', { texte: rechercheDirecte })}
+            {estUnePhrase && t(' · appuyez sur Entrée pour lancer la recherche intelligente ✨')}
           </p>
         </div>
         )}
@@ -230,13 +232,13 @@ const Residences = () => {
           <div className="criteres-actifs" role="status">
             <FaCalendarAlt aria-hidden="true" />
             <p>
-              {arrivee && depart ? <>Libres du <b>{dateLisible(arrivee)}</b> au <b>{dateLisible(depart)}</b></> : 'Toutes dates'}
-              {personnes ? <> · <b>{personnes} personne{personnes > 1 ? 's' : ''}</b></> : null}
+              {arrivee && depart ? <>{t('Libres du')} <b>{dateLisible(arrivee)}</b> {t('au')} <b>{dateLisible(depart)}</b></> : t('Toutes dates')}
+              {personnes ? <> · <b>{pluriel(personnes, 'personne', 'personnes')}</b></> : null}
               {quartier ? <> · <b>{quartier}</b></> : null}
-              {sejour ? <> · <b>{SEJOURS[sejour].libelle}</b></> : null}
-              {verifDates ? ' · vérification…' : ` · ${affichees.length} résultat${affichees.length > 1 ? 's' : ''}`}
+              {sejour ? <> · <b>{t(SEJOURS[sejour].libelle)}</b></> : null}
+              {verifDates ? ` · ${t('vérification…')}` : ` · ${pluriel(affichees.length, 'résultat', 'résultats')}`}
             </p>
-            <button type="button" className="criteres-effacer" onClick={effacerCriteres}><FaTimes aria-hidden="true" /> Effacer</button>
+            <button type="button" className="criteres-effacer" onClick={effacerCriteres}><FaTimes aria-hidden="true" /> {t('Effacer')}</button>
           </div>
         )}
 
@@ -253,8 +255,8 @@ const Residences = () => {
                 libreAuxDates={Boolean(libres)}
                 badge={aiResult?.mode === 'ia' && aiResult.resultats.length > 0
                   ? (residence.id === displayed[0].id
-                    ? '✨ Meilleur choix'
-                    : `✨ Correspondance ${Math.round(Math.max(0, residence.score) / displayed[0].score * 100)} %`)
+                    ? `✨ ${t('Meilleur choix')}`
+                    : `✨ ${t('Correspondance {pct} %', { pct: Math.round(Math.max(0, residence.score) / displayed[0].score * 100) })}`)
                   : null}
               />
             ))}
@@ -262,15 +264,15 @@ const Residences = () => {
         ) : (
           <div className="no-results">
             <div className="no-results-content">
-              <h3>Aucune résidence trouvée</h3>
+              <h3>{t('Aucune résidence trouvée')}</h3>
               <p>
                 {searchQuery 
-                  ? `Aucune résidence ne correspond à votre recherche "${searchQuery}"`
-                  : 'Aucune résidence ne correspond à vos critères de filtrage'
+                  ? t('Aucune résidence ne correspond à votre recherche "{texte}"', { texte: searchQuery })
+                  : t('Aucune résidence ne correspond à vos critères de filtrage')
                 }
               </p>
               <button className="btn btn-primary" onClick={clearFilters}>
-                Effacer les filtres
+                {t('Effacer les filtres')}
               </button>
             </div>
           </div>

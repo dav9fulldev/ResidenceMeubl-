@@ -10,15 +10,17 @@ import useDevis from '../hooks/useDevis';
 import { API_ENDPOINTS, apiRequest, getClientToken, setClientToken } from '../config/api';
 import './Reservation.css';
 import useSeo from '../hooks/useSeo';
+import useLangue, { locale } from '../i18n';
 
 const ETAPES = ['Votre séjour', 'Vos coordonnées', 'Vérification'];
 const CHAMPS_ETAPE = [['arrivalDate', 'departureDate', 'guests'], ['firstName', 'lastName', 'email', 'phone'], []];
 const CHAMPS_VOYAGEUR = ['voyageurPrenom', 'voyageurNom', 'voyageurTelephone'];
-const fcfa = (n) => `${Math.round(Number(n) || 0).toLocaleString('fr-FR')} FCFA`;
-const dateLongue = (d) => (d ? new Date(`${d}T00:00:00`).toLocaleDateString('fr-FR', { weekday: 'short', day: 'numeric', month: 'long', year: 'numeric' }) : '—');
+const fcfa = (n) => `${Math.round(Number(n) || 0).toLocaleString(locale())} FCFA`;
+const dateLongue = (d) => (d ? new Date(`${d}T00:00:00`).toLocaleDateString(locale(), { weekday: 'short', day: 'numeric', month: 'long', year: 'numeric' }) : '—');
 
 const Reservation = () => {
-  useSeo({ titre: 'Réserver', indexer: false });
+  const { t, pluriel } = useLangue();
+  useSeo({ titre: t('Réserver'), indexer: false });
   const [searchParams] = useSearchParams();
   const navigate = useNavigate();
   const { getResidenceById, createReservation, offline, loading } = useResidences();
@@ -47,8 +49,8 @@ const Reservation = () => {
   const regles = conditions?.acompte || etab.acompte;
   const moyensTexte = (() => {
     const ids = (conditions?.moyensPaiement || etab.moyensPaiement || []).map(m => m.id);
-    if (ids.includes('geniuspay') && ids.includes('pispi')) return 'Mobile Money, carte bancaire ou PI-SPI';
-    if (ids.includes('geniuspay')) return 'Mobile Money ou carte bancaire';
+    if (ids.includes('geniuspay') && ids.includes('pispi')) return t('Mobile Money, carte bancaire ou PI-SPI');
+    if (ids.includes('geniuspay')) return t('Mobile Money ou carte bancaire');
     if (ids.includes('pispi')) return 'PI-SPI';
     return null;
   })();
@@ -154,37 +156,37 @@ const Reservation = () => {
         <div className="container">
           <div className="resa-merci">
             <span className="resa-merci-icone"><FaCheck /></span>
-            <p className="surtitre">Demande envoyée</p>
-            <h1>Merci {confirmation.firstName}, c'est bien reçu !</h1>
+            <p className="surtitre">{t('Demande envoyée')}</p>
+            <h1>{t('Merci {prenom}, c\'est bien reçu !', { prenom: confirmation.firstName })}</h1>
             <p className="resa-merci-texte">
-              Votre demande pour <b>{residence?.name}</b> du {dateLongue(confirmation.arrivalDate)} au {dateLongue(confirmation.departureDate)} est enregistrée.
-              {confirmation.emailEnvoye ? ` Un récapitulatif vient d'être envoyé à ${confirmation.email}.` : ' Conservez bien votre référence ci-dessous.'}
+              {t('Votre demande pour')} <b>{residence?.name}</b> {t('du {debut} au {fin} est enregistrée.', { debut: dateLongue(confirmation.arrivalDate), fin: dateLongue(confirmation.departureDate) })}
+              {' '}{confirmation.emailEnvoye ? t('Un récapitulatif vient d\'être envoyé à {email}.', { email: confirmation.email }) : t('Conservez bien votre référence ci-dessous.')}
             </p>
 
             <div className="resa-merci-ref">
-              <span>Référence</span>
+              <span>{t('Référence')}</span>
               <b>{confirmation.reference}</b>
             </div>
 
             <ol className="resa-suite">
-              <li className="fait"><span><FaCheck /></span><div><b>Demande envoyée</b><p>Aucun paiement n'a été effectué.</p></div></li>
-              <li><span>2</span><div><b>Confirmation par notre équipe</b><p>Nous vérifions la disponibilité et vous répondons par email.</p></div></li>
-              <li><span>3</span><div><b>Acompte de {fcfa(Math.ceil(Number(confirmation.prixTotal) * pctAcompte / 100))}</b><p>{moyensTexte ? `À régler en ligne (${moyensTexte}) depuis « Mes réservations », une fois le séjour confirmé.` : 'Modalités communiquées à la confirmation du séjour.'}</p></div></li>
-              <li><span>4</span><div><b>Votre séjour</b><p>Le solde de {fcfa(Number(confirmation.prixTotal) - Math.ceil(Number(confirmation.prixTotal) * pctAcompte / 100))} est réglé selon les modalités indiquées à la confirmation.</p></div></li>
+              <li className="fait"><span><FaCheck /></span><div><b>{t('Demande envoyée')}</b><p>{t('Aucun paiement n\'a été effectué.')}</p></div></li>
+              <li><span>2</span><div><b>{t('Confirmation par notre équipe')}</b><p>{t('Nous vérifions la disponibilité et vous répondons par email.')}</p></div></li>
+              <li><span>3</span><div><b>{t('Acompte de {montant}', { montant: fcfa(Math.ceil(Number(confirmation.prixTotal) * pctAcompte / 100)) })}</b><p>{moyensTexte ? t('À régler en ligne ({moyens}) depuis « Mes réservations », une fois le séjour confirmé.', { moyens: moyensTexte }) : t('Modalités communiquées à la confirmation du séjour.')}</p></div></li>
+              <li><span>4</span><div><b>{t('Votre séjour')}</b><p>{t('Le solde de {montant} est réglé selon les modalités indiquées à la confirmation.', { montant: fcfa(Number(confirmation.prixTotal) - Math.ceil(Number(confirmation.prixTotal) * pctAcompte / 100)) })}</p></div></li>
             </ol>
 
             {!compte && (
               <p className="resa-merci-compte">
-                Votre espace client est créé avec l'adresse <b>{confirmation.email}</b>. Pour retrouver toutes vos réservations,
-                ouvrez l'email reçu et cliquez sur « Suivre ma réservation » : vous choisirez simplement votre mot de passe.
+                {t('Votre espace client est créé avec l\'adresse')} <b>{confirmation.email}</b>.{' '}
+                {t('Pour retrouver toutes vos réservations, ouvrez l\'email reçu et cliquez sur « Suivre ma réservation » : vous choisirez simplement votre mot de passe.')}
               </p>
             )}
 
             <div className="resa-merci-actions">
               <button type="button" className="btn btn-primary" onClick={() => navigate('/mes-reservations', { state: { email: confirmation.email, reference: confirmation.reference } })}>
-                Suivre ma réservation
+                {t('Suivre ma réservation')}
               </button>
-              <Link to="/residences" className="btn btn-outline">Voir d'autres résidences</Link>
+              <Link to="/residences" className="btn btn-outline">{t('Voir d\'autres résidences')}</Link>
             </div>
           </div>
         </div>
@@ -197,22 +199,22 @@ const Reservation = () => {
     <div className="reservation-page">
       <div className="container">
         <button type="button" className="resa-retour" onClick={() => (residence ? navigate(`/residence/${residence.id}`) : navigate('/residences'))}>
-          <FaArrowLeft aria-hidden="true" /> {residence ? 'Retour à la résidence' : 'Retour aux résidences'}
+          <FaArrowLeft aria-hidden="true" /> {residence ? t('Retour à la résidence') : t('Retour aux résidences')}
         </button>
-        <h1 className="resa-titre">Réserver votre séjour</h1>
+        <h1 className="resa-titre">{t('Réserver votre séjour')}</h1>
 
-        <ol className="resa-stepper" aria-label="Étapes de la réservation">
+        <ol className="resa-stepper" aria-label={t('Étapes de la réservation')}>
           {ETAPES.map((nom, i) => (
             <li key={nom} className={i < etape ? 'fait' : i === etape ? 'actif' : ''} aria-current={i === etape ? 'step' : undefined}>
               <span className="resa-stepper-pastille">{i < etape ? <FaCheck /> : i + 1}</span>
-              <span className="resa-stepper-nom">{nom}</span>
+              <span className="resa-stepper-nom">{t(nom)}</span>
             </li>
           ))}
         </ol>
 
         {!residence && !loading && (
           <div className="error-message" role="alert">
-            Aucune résidence sélectionnée. <Link to="/residences">Choisissez une résidence</Link> pour la réserver.
+            {t('Aucune résidence sélectionnée.')} <Link to="/residences">{t('Choisissez une résidence')}</Link> {t('pour la réserver.')}
           </div>
         )}
 
@@ -220,23 +222,23 @@ const Reservation = () => {
           <form onSubmit={handleSubmit(onSubmit)} className="resa-form" noValidate>
             {/* Étape 1 : séjour */}
             <fieldset hidden={etape !== 0}>
-              <legend>Votre séjour</legend>
+              <legend>{t('Votre séjour')}</legend>
               {residence?.availability && (
-                <p className="resa-aide">Séjour de {minStay === 1 ? '1 nuit' : `${minStay} nuits`} minimum et {maxStay} nuits maximum.</p>
+                <p className="resa-aide">{t('Séjour de {min} minimum et {max} maximum.', { min: pluriel(minStay, 'nuit', 'nuits'), max: pluriel(maxStay, 'nuit', 'nuits') })}</p>
               )}
               <div className="form-row">
                 <div className="form-group">
-                  <label htmlFor="arrivalDate"><FaCalendarAlt aria-hidden="true" /> Arrivée</label>
+                  <label htmlFor="arrivalDate"><FaCalendarAlt aria-hidden="true" /> {t('Arrivée')}</label>
                   <input type="date" id="arrivalDate" min={today} aria-invalid={Boolean(errors.arrivalDate)}
                     {...register('arrivalDate', {
-                      required: 'Choisissez votre date d\'arrivée',
-                      validate: v => v >= today || 'La date d\'arrivée ne peut pas être dans le passé',
+                      required: t('Choisissez votre date d\'arrivée'),
+                      validate: v => v >= today || t('La date d\'arrivée ne peut pas être dans le passé'),
                     })}
                     className={errors.arrivalDate ? 'error' : ''} />
                   {errors.arrivalDate && <span className="error-message" role="alert">{errors.arrivalDate.message}</span>}
                 </div>
                 <div className="form-group">
-                  <label htmlFor="departureDate"><FaCalendarAlt aria-hidden="true" /> Départ</label>
+                  <label htmlFor="departureDate"><FaCalendarAlt aria-hidden="true" /> {t('Départ')}</label>
                   <input type="date" id="departureDate" aria-invalid={Boolean(errors.departureDate)}
                     min={(() => {
                       if (!arrivee) return today;
@@ -245,14 +247,14 @@ const Reservation = () => {
                       return d.toISOString().slice(0, 10);
                     })()}
                     {...register('departureDate', {
-                      required: 'Choisissez votre date de départ',
+                      required: t('Choisissez votre date de départ'),
                       validate: value => {
                         const a = getValues('arrivalDate');
                         if (!a) return true;
                         const n = Math.round((Date.parse(`${value}T00:00:00Z`) - Date.parse(`${a}T00:00:00Z`)) / 86400000);
-                        if (n <= 0) return 'Le départ doit être après l\'arrivée';
-                        if (n < minStay) return `Séjour minimum : ${minStay} nuit${minStay > 1 ? 's' : ''} pour cette résidence`;
-                        if (n > maxStay) return `Séjour maximum : ${maxStay} nuits pour cette résidence`;
+                        if (n <= 0) return t('Le départ doit être après l\'arrivée');
+                        if (n < minStay) return t('Séjour minimum : {duree} pour cette résidence', { duree: pluriel(minStay, 'nuit', 'nuits') });
+                        if (n > maxStay) return t('Séjour maximum : {duree} pour cette résidence', { duree: pluriel(maxStay, 'nuit', 'nuits') });
                         return true;
                       },
                     })}
@@ -261,13 +263,13 @@ const Reservation = () => {
                 </div>
               </div>
               <div className="form-group">
-                <label htmlFor="guests"><FaUsers aria-hidden="true" /> Nombre de personnes</label>
+                <label htmlFor="guests"><FaUsers aria-hidden="true" /> {t('Nombre de personnes')}</label>
                 <select id="guests" aria-invalid={Boolean(errors.guests)}
-                  {...register('guests', { required: 'Indiquez le nombre de personnes', min: { value: 1, message: 'Au moins 1 personne' } })}
+                  {...register('guests', { required: t('Indiquez le nombre de personnes'), min: { value: 1, message: t('Au moins 1 personne') } })}
                   className={errors.guests ? 'error' : ''}>
-                  <option value="">Choisir</option>
+                  <option value="">{t('Choisir')}</option>
                   {Array.from({ length: residence?.maxGuests || 8 }, (_, i) => i + 1).map(n => (
-                    <option key={n} value={n}>{n} personne{n > 1 ? 's' : ''}</option>
+                    <option key={n} value={n}>{pluriel(n, 'personne', 'personnes')}</option>
                   ))}
                 </select>
                 {errors.guests && <span className="error-message" role="alert">{errors.guests.message}</span>}
@@ -276,25 +278,25 @@ const Reservation = () => {
 
             {/* Étape 2 : coordonnées */}
             <fieldset hidden={etape !== 1}>
-              <legend>Vos coordonnées</legend>
+              <legend>{t('Vos coordonnées')}</legend>
               {compte && (
                 <div className="resa-compte">
-                  <p>Vous réservez en tant que <b>{compte.prenom} {compte.nom}</b><br /><span>{compte.email} · {compte.telephone}</span></p>
-                  <button type="button" className="btn-lien" onClick={seDeconnecter}>Ce n'est pas moi</button>
+                  <p>{t('Vous réservez en tant que')} <b>{compte.prenom} {compte.nom}</b><br /><span>{compte.email} · {compte.telephone}</span></p>
+                  <button type="button" className="btn-lien" onClick={seDeconnecter}>{t('Ce n\'est pas moi')}</button>
                 </div>
               )}
               <div className="form-row" hidden={Boolean(compte)}>
                 <div className="form-group">
-                  <label htmlFor="firstName"><FaUser aria-hidden="true" /> Prénom</label>
+                  <label htmlFor="firstName"><FaUser aria-hidden="true" /> {t('Prénom')}</label>
                   <input type="text" id="firstName" autoComplete="given-name" aria-invalid={Boolean(errors.firstName)}
-                    {...register('firstName', { required: 'Le prénom est obligatoire', minLength: { value: 2, message: 'Au moins 2 caractères' } })}
+                    {...register('firstName', { required: t('Le prénom est obligatoire'), minLength: { value: 2, message: t('Au moins 2 caractères') } })}
                     className={errors.firstName ? 'error' : ''} />
                   {errors.firstName && <span className="error-message" role="alert">{errors.firstName.message}</span>}
                 </div>
                 <div className="form-group">
-                  <label htmlFor="lastName"><FaUser aria-hidden="true" /> Nom</label>
+                  <label htmlFor="lastName"><FaUser aria-hidden="true" /> {t('Nom')}</label>
                   <input type="text" id="lastName" autoComplete="family-name" aria-invalid={Boolean(errors.lastName)}
-                    {...register('lastName', { required: 'Le nom est obligatoire', minLength: { value: 2, message: 'Au moins 2 caractères' } })}
+                    {...register('lastName', { required: t('Le nom est obligatoire'), minLength: { value: 2, message: t('Au moins 2 caractères') } })}
                     className={errors.lastName ? 'error' : ''} />
                   {errors.lastName && <span className="error-message" role="alert">{errors.lastName.message}</span>}
                 </div>
@@ -303,98 +305,104 @@ const Reservation = () => {
                 <div className="form-group">
                   <label htmlFor="email"><FaEnvelope aria-hidden="true" /> Email</label>
                   <input type="email" id="email" autoComplete="email" inputMode="email" aria-describedby="email-aide" aria-invalid={Boolean(errors.email)}
-                    {...register('email', { required: 'L\'email est obligatoire', pattern: { value: /^[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}$/i, message: 'Veuillez entrer un email valide' } })}
+                    {...register('email', { required: t('L\'email est obligatoire'), pattern: { value: /^[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}$/i, message: t('Veuillez entrer un email valide') } })}
                     className={errors.email ? 'error' : ''} />
-                  <span id="email-aide" className="champ-aide">La confirmation et le suivi arrivent à cette adresse.</span>
+                  <span id="email-aide" className="champ-aide">{t('La confirmation et le suivi arrivent à cette adresse.')}</span>
                   {errors.email && <span className="error-message" role="alert">{errors.email.message}</span>}
                 </div>
                 <div className="form-group">
-                  <label htmlFor="phone"><FaPhone aria-hidden="true" /> Téléphone</label>
+                  <label htmlFor="phone"><FaPhone aria-hidden="true" /> {t('Téléphone')}</label>
                   <input type="tel" id="phone" autoComplete="tel" inputMode="tel" placeholder="07 00 00 00 00" aria-invalid={Boolean(errors.phone)}
-                    {...register('phone', { required: 'Le téléphone est obligatoire', pattern: { value: /^[+]?[0-9\s\-()]{8,}$/, message: 'Veuillez entrer un numéro valide' } })}
+                    {...register('phone', { required: t('Le téléphone est obligatoire'), pattern: { value: /^[+]?[0-9\s\-()]{8,}$/, message: t('Veuillez entrer un numéro valide') } })}
                     className={errors.phone ? 'error' : ''} />
                   {errors.phone && <span className="error-message" role="alert">{errors.phone.message}</span>}
                 </div>
               </div>
               <label className="resa-autrui">
                 <input type="checkbox" {...register('pourAutrui')} />
-                Je réserve pour une autre personne
+                {t('Je réserve pour une autre personne')}
               </label>
               {pourAutrui && (
                 <div className="resa-voyageur">
-                  <p className="champ-aide">La réservation reste dans votre espace ; indiquez la personne qui séjourne.</p>
+                  <p className="champ-aide">{t('La réservation reste dans votre espace ; indiquez la personne qui séjourne.')}</p>
                   <div className="form-row">
                     <div className="form-group">
-                      <label htmlFor="voyageurPrenom"><FaUser aria-hidden="true" /> Prénom du voyageur</label>
+                      <label htmlFor="voyageurPrenom"><FaUser aria-hidden="true" /> {t('Prénom du voyageur')}</label>
                       <input type="text" id="voyageurPrenom" aria-invalid={Boolean(errors.voyageurPrenom)}
-                        {...register('voyageurPrenom', { required: pourAutrui && 'Le prénom du voyageur est obligatoire', minLength: { value: 2, message: 'Au moins 2 caractères' } })}
+                        {...register('voyageurPrenom', { required: pourAutrui && t('Le prénom du voyageur est obligatoire'), minLength: { value: 2, message: t('Au moins 2 caractères') } })}
                         className={errors.voyageurPrenom ? 'error' : ''} />
                       {errors.voyageurPrenom && <span className="error-message" role="alert">{errors.voyageurPrenom.message}</span>}
                     </div>
                     <div className="form-group">
-                      <label htmlFor="voyageurNom"><FaUser aria-hidden="true" /> Nom du voyageur</label>
+                      <label htmlFor="voyageurNom"><FaUser aria-hidden="true" /> {t('Nom du voyageur')}</label>
                       <input type="text" id="voyageurNom" aria-invalid={Boolean(errors.voyageurNom)}
-                        {...register('voyageurNom', { required: pourAutrui && 'Le nom du voyageur est obligatoire', minLength: { value: 2, message: 'Au moins 2 caractères' } })}
+                        {...register('voyageurNom', { required: pourAutrui && t('Le nom du voyageur est obligatoire'), minLength: { value: 2, message: t('Au moins 2 caractères') } })}
                         className={errors.voyageurNom ? 'error' : ''} />
                       {errors.voyageurNom && <span className="error-message" role="alert">{errors.voyageurNom.message}</span>}
                     </div>
                   </div>
                   <div className="form-group">
-                    <label htmlFor="voyageurTelephone"><FaPhone aria-hidden="true" /> Téléphone du voyageur</label>
+                    <label htmlFor="voyageurTelephone"><FaPhone aria-hidden="true" /> {t('Téléphone du voyageur')}</label>
                     <input type="tel" id="voyageurTelephone" inputMode="tel" placeholder="07 00 00 00 00" aria-invalid={Boolean(errors.voyageurTelephone)}
-                      {...register('voyageurTelephone', { required: pourAutrui && 'Le téléphone du voyageur est obligatoire', pattern: { value: /^[+]?[0-9\s\-()]{8,}$/, message: 'Veuillez entrer un numéro valide' } })}
+                      {...register('voyageurTelephone', { required: pourAutrui && t('Le téléphone du voyageur est obligatoire'), pattern: { value: /^[+]?[0-9\s\-()]{8,}$/, message: t('Veuillez entrer un numéro valide') } })}
                       className={errors.voyageurTelephone ? 'error' : ''} />
                     {errors.voyageurTelephone && <span className="error-message" role="alert">{errors.voyageurTelephone.message}</span>}
                   </div>
                 </div>
               )}
               <div className="form-group">
-                <label htmlFor="specialRequests">Demandes particulières <span className="facultatif">(facultatif)</span></label>
-                <textarea id="specialRequests" rows="3" placeholder="Heure d'arrivée, lit bébé, préférences…" {...register('specialRequests')} />
+                <label htmlFor="specialRequests">{t('Demandes particulières')} <span className="facultatif">{t('(facultatif)')}</span></label>
+                <textarea id="specialRequests" rows="3" placeholder={t('Heure d\'arrivée, lit bébé, préférences…')} {...register('specialRequests')} />
               </div>
             </fieldset>
 
             {/* Étape 3 : vérification */}
             {etape === 2 && (
               <fieldset>
-                <legend>Vérifiez votre demande</legend>
+                <legend>{t('Vérifiez votre demande')}</legend>
                 <dl className="resa-verif">
-                  <div><dt>Séjour</dt><dd>{dateLongue(arrivee)} → {dateLongue(depart)}<button type="button" onClick={() => setEtape(0)}>Modifier</button></dd></div>
-                  <div><dt>Personnes</dt><dd>{personnes}<button type="button" onClick={() => setEtape(0)}>Modifier</button></dd></div>
-                  <div><dt>{pourAutrui ? 'Réservé par' : 'Contact'}</dt><dd>{getValues('firstName')} {getValues('lastName')} · {getValues('email')} · {getValues('phone')}<button type="button" onClick={() => setEtape(1)}>Modifier</button></dd></div>
-                  {pourAutrui && <div><dt>Voyageur</dt><dd>{getValues('voyageurPrenom')} {getValues('voyageurNom')} · {getValues('voyageurTelephone')}<button type="button" onClick={() => setEtape(1)}>Modifier</button></dd></div>}
-                  {getValues('specialRequests') && <div><dt>Demandes</dt><dd>« {getValues('specialRequests')} »</dd></div>}
+                  <div><dt>{t('Séjour')}</dt><dd>{dateLongue(arrivee)} → {dateLongue(depart)}<button type="button" onClick={() => setEtape(0)}>{t('Modifier')}</button></dd></div>
+                  <div><dt>{t('Personnes')}</dt><dd>{personnes}<button type="button" onClick={() => setEtape(0)}>{t('Modifier')}</button></dd></div>
+                  <div><dt>{pourAutrui ? t('Réservé par') : t('Contact')}</dt><dd>{getValues('firstName')} {getValues('lastName')} · {getValues('email')} · {getValues('phone')}<button type="button" onClick={() => setEtape(1)}>{t('Modifier')}</button></dd></div>
+                  {pourAutrui && <div><dt>{t('Voyageur')}</dt><dd>{getValues('voyageurPrenom')} {getValues('voyageurNom')} · {getValues('voyageurTelephone')}<button type="button" onClick={() => setEtape(1)}>{t('Modifier')}</button></dd></div>}
+                  {getValues('specialRequests') && <div><dt>{t('Demandes')}</dt><dd>{t('« {texte} »', { texte: getValues('specialRequests') })}</dd></div>}
                 </dl>
                 <div className="resa-garanties">
-                  <p><FaShieldAlt aria-hidden="true" /> <b>Aucun paiement maintenant.</b> Nous confirmons d'abord la disponibilité.</p>
-                  <p><b>Payez uniquement sur BABI RESIDENCE</b>, depuis « Mes réservations ». Ne versez jamais d'argent demandé par WhatsApp, SMS ou téléphone : vous ne seriez pas protégé.</p>
+                  <p><FaShieldAlt aria-hidden="true" /> <b>{t('Aucun paiement maintenant.')}</b> {t('Nous confirmons d\'abord la disponibilité.')}</p>
+                  <p><b>{t('Payez uniquement sur BABI RESIDENCE')}</b>, {t('depuis « Mes réservations ». Ne versez jamais d\'argent demandé par WhatsApp, SMS ou téléphone : vous ne seriez pas protégé.')}</p>
                   <p>{moyensTexte
-                    ? <>Après confirmation, vous réglez un acompte de {pctAcompte} % en ligne ({moyensTexte}). En cas d'annulation, il est remboursé en entier dans les {regles?.integralJours ?? 5} jours suivant le paiement{Number(regles?.remboursementPourcentage) > 0 ? `, puis à ${regles.remboursementPourcentage} %` : ''}, et plus du tout à moins de {regles?.avantArriveeJours ?? 3} jours de l'arrivée.</>
-                    : <>Après confirmation, les modalités de paiement vous sont communiquées par {conditions?.nom || 'l\'établissement'}.</>}</p>
+                    ? t('Après confirmation, vous réglez un acompte de {pct} % en ligne ({moyens}). En cas d\'annulation, il est remboursé en entier dans les {jours} jours suivant le paiement{ensuite}, et plus du tout à moins de {avant} jours de l\'arrivée.', {
+                      pct: pctAcompte,
+                      moyens: moyensTexte,
+                      jours: regles?.integralJours ?? 5,
+                      ensuite: Number(regles?.remboursementPourcentage) > 0 ? t(', puis à {pct} %', { pct: regles.remboursementPourcentage }) : '',
+                      avant: regles?.avantArriveeJours ?? 3,
+                    })
+                    : t('Après confirmation, les modalités de paiement vous sont communiquées par {nom}.', { nom: conditions?.nom || t('l\'établissement') })}</p>
                 </div>
                 <label className="case-conditions">
                   <input type="checkbox" aria-invalid={Boolean(errors.accepteConditions)}
-                    {...register('accepteConditions', { required: 'Veuillez accepter les conditions pour envoyer votre demande' })} />
-                  <span>J'accepte les <Link to="/conditions" target="_blank" rel="noopener noreferrer">conditions générales</Link> et la <Link to="/confidentialite" target="_blank" rel="noopener noreferrer">politique de confidentialité</Link>.</span>
+                    {...register('accepteConditions', { required: t('Veuillez accepter les conditions pour envoyer votre demande') })} />
+                  <span>{t('J\'accepte les')} <Link to="/conditions" target="_blank" rel="noopener noreferrer">{t('conditions générales')}</Link> {t('et la')} <Link to="/confidentialite" target="_blank" rel="noopener noreferrer">{t('politique de confidentialité')}</Link>.</span>
                 </label>
                 {errors.accepteConditions && <span className="error-message" role="alert">{errors.accepteConditions.message}</span>}
               </fieldset>
             )}
 
             {submitError && <div className="error-message" role="alert">{submitError}</div>}
-            {offline && <div className="error-message" role="alert">Le service de réservation est momentanément indisponible. Réessayez dans quelques instants.</div>}
+            {offline && <div className="error-message" role="alert">{t('Le service de réservation est momentanément indisponible. Réessayez dans quelques instants.')}</div>}
 
             <div className="resa-navigation">
               {etape > 0 ? (
-                <button type="button" className="btn btn-outline" onClick={precedent}><FaArrowLeft aria-hidden="true" /> Retour</button>
+                <button type="button" className="btn btn-outline" onClick={precedent}><FaArrowLeft aria-hidden="true" /> {t('Retour')}</button>
               ) : <span />}
               {etape < 2 ? (
                 <button type="button" className="btn btn-primary" onClick={suivant} disabled={!residence}>
-                  Continuer <FaArrowRight aria-hidden="true" />
+                  {t('Continuer')} <FaArrowRight aria-hidden="true" />
                 </button>
               ) : (
                 <button type="submit" className="btn btn-primary" disabled={isSubmitting || !residence || offline}>
-                  {isSubmitting ? 'Envoi en cours…' : 'Envoyer ma demande'}
+                  {isSubmitting ? t('Envoi en cours…') : t('Envoyer ma demande')}
                 </button>
               )}
             </div>
@@ -402,29 +410,29 @@ const Reservation = () => {
 
           {/* Récapitulatif */}
           {residence && (
-            <aside className="resa-recap" aria-label="Récapitulatif">
+            <aside className="resa-recap" aria-label={t('Récapitulatif')}>
               {residence.images?.[0] && <img src={residence.images[0]} alt="" />}
               <div className="resa-recap-corps">
                 <p className="resa-recap-nom">{residence.name}</p>
                 <p className="resa-recap-lieu"><FaMapMarkerAlt aria-hidden="true" /> {residence.location}</p>
                 <dl className="resa-recap-lignes">
-                  <div><dt>Arrivée</dt><dd>{arrivee ? dateLongue(arrivee) : '—'}</dd></div>
-                  <div><dt>Départ</dt><dd>{depart ? dateLongue(depart) : '—'}</dd></div>
-                  <div><dt>Personnes</dt><dd>{personnes || '—'}</dd></div>
+                  <div><dt>{t('Arrivée')}</dt><dd>{arrivee ? dateLongue(arrivee) : '—'}</dd></div>
+                  <div><dt>{t('Départ')}</dt><dd>{depart ? dateLongue(depart) : '—'}</dd></div>
+                  <div><dt>{t('Personnes')}</dt><dd>{personnes || '—'}</dd></div>
                 </dl>
                 <div className="resa-recap-prix" aria-live="polite">
                   {nuits > 0 ? (
                     <>
                       {devis ? devis.lignes.map(l => (
-                        <p key={`${l.libelle}-${l.prix}`}><span>{l.libelle !== 'Tarif normal' ? `${l.libelle} : ` : ''}{fcfa(l.prix)} × {l.nuits} nuit{l.nuits > 1 ? 's' : ''}</span><span>{fcfa(l.montant)}</span></p>
-                      )) : <p><span>{fcfa(residence.price)} × {nuits} nuit{nuits > 1 ? 's' : ''}</span><span>{fcfa(total)}</span></p>}
+                        <p key={`${l.libelle}-${l.prix}`}><span>{l.libelle !== 'Tarif normal' ? `${l.libelle} : ` : ''}{fcfa(l.prix)} × {pluriel(l.nuits, 'nuit', 'nuits')}</span><span>{fcfa(l.montant)}</span></p>
+                      )) : <p><span>{fcfa(residence.price)} × {pluriel(nuits, 'nuit', 'nuits')}</span><span>{fcfa(total)}</span></p>}
                       {devis?.reduction && <p className="reduction"><span>{devis.reduction.libelle}</span><span>−{fcfa(devis.reduction.montant)}</span></p>}
-                      <p className="total"><span>Total du séjour</span><span>{fcfa(total)}</span></p>
-                      <p className="acompte"><span>Acompte ({pctAcompte} %), après confirmation</span><span>{fcfa(acompte)}</span></p>
-                      <p className="maintenant"><span>À payer maintenant</span><span>0 FCFA</span></p>
+                      <p className="total"><span>{t('Total du séjour')}</span><span>{fcfa(total)}</span></p>
+                      <p className="acompte"><span>{t('Acompte ({pct} %), après confirmation', { pct: pctAcompte })}</span><span>{fcfa(acompte)}</span></p>
+                      <p className="maintenant"><span>{t('À payer maintenant')}</span><span>0 FCFA</span></p>
                     </>
                   ) : (
-                    <p className="resa-recap-vide">{fcfa(residence.price)} / nuit · choisissez vos dates pour voir le total.</p>
+                    <p className="resa-recap-vide">{t('{prix} / nuit · choisissez vos dates pour voir le total.', { prix: fcfa(residence.price) })}</p>
                   )}
                 </div>
               </div>

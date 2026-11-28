@@ -7,16 +7,21 @@ const urlSite = () => (process.env.FRONTEND_URL || '').split(',')[0].trim().repl
 // Couleur d'accent unique des emails (vert de la charte)
 const ACCENT = '#12284C';
 
-const fcfa = (n) => `${Math.round(Number(n) || 0).toLocaleString('fr-FR')} FCFA`;
-const date = (d) => (d ? new Date(d).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', year: 'numeric' }) : '—');
+// Langue du voyageur (emails aux clients) ; les emails aux partenaires restent en français
+const Langue = require('./Langue');
+const t = (fr, variables) => Langue.t(fr, variables);
+
+const fcfa = (n) => `${Math.round(Number(n) || 0).toLocaleString(Langue.locale())} FCFA`;
+const date = (d) => (d ? new Date(d).toLocaleDateString(Langue.locale(), { day: 'numeric', month: 'long', year: 'numeric' }) : '—');
 
 // ---------- Textes selon le moyen de paiement réellement utilisé ----------
+// (traduits par t() quand l'email part dans la langue du voyageur)
 const NOMS_MOYENS = {
   geniuspay: 'GeniusPay (Mobile Money ou carte bancaire)',
   qr: 'PI-SPI, par QR code',
   demande: 'PI-SPI, depuis votre application bancaire',
 };
-const nomMoyen = (methode) => NOMS_MOYENS[methode] || 'Paiement en ligne';
+const nomMoyen = (methode) => t(NOMS_MOYENS[methode] || 'Paiement en ligne');
 const libelleMoyen = (methode) => (methode === 'geniuspay' ? 'via GeniusPay' : ['qr', 'demande'].includes(methode) ? 'par PI-SPI' : 'en ligne');
 
 function referencePaiement(a, { admin = false } = {}) {
@@ -27,9 +32,19 @@ function referencePaiement(a, { admin = false } = {}) {
 // Moyens proposés au client, en une phrase (« via GeniusPay (…) ou par PI-SPI (…) »)
 function phraseMoyensDisponibles(moyens = []) {
   const textes = moyens.map(m => (m === 'geniuspay'
-    ? 'via GeniusPay (Wave, Orange Money, MTN, Moov ou carte bancaire)'
-    : 'par PI-SPI depuis votre application bancaire'));
-  return textes.length ? textes.join(', ou ') : 'en ligne';
+    ? t('via GeniusPay (Wave, Orange Money, MTN, Moov ou carte bancaire)')
+    : t('par PI-SPI depuis votre application bancaire')));
+  return textes.length ? textes.join(t(', ou ')) : t('en ligne');
+}
+
+// Raison d'un acompte non remboursable (calculée en français par paiement/acompte), dans la langue de l'email
+function raisonNonRemboursable(raison) {
+  const texte = String(raison || '');
+  const avant = texte.match(/^Annulation demandée moins de (\d+) jours avant l'arrivée$/);
+  if (avant) return t('Annulation demandée moins de {jours} jours avant l\'arrivée', { jours: avant[1] });
+  const apres = texte.match(/^Annulation demandée plus de (\d+) jours après le paiement de l'acompte$/);
+  if (apres) return t('Annulation demandée plus de {jours} jours après le paiement de l\'acompte', { jours: apres[1] });
+  return texte;
 }
 
 // Comment l'acompte d'un séjour annulé est (ou n'est pas) remboursé
@@ -37,24 +52,38 @@ function phraseRemboursementAcompte(r) {
   const a = r.acompte;
   const rb = a.remboursement || {};
   if (rb.statut === 'non_remboursable') {
-    return `Votre acompte de ${fcfa(a.montant)} n'est pas remboursable (${esc(String(rb.raison || '').toLowerCase())}), conformément aux conditions acceptées lors du paiement.`;
+    return t('Votre acompte de {montant} n\'est pas remboursable ({raison}), conformément aux conditions acceptées lors du paiement.', {
+      montant: fcfa(a.montant), raison: esc(raisonNonRemboursable(rb.raison).toLowerCase()),
+    });
   }
   const montant = fcfa(rb.montant ?? a.montant);
-  const part = rb.pourcentage && rb.pourcentage < 100 ? ` (${rb.pourcentage} % de votre acompte, selon les conditions d'annulation)` : '';
+  const part = rb.pourcentage && rb.pourcentage < 100 ? t(' ({pourcentage} % de votre acompte, selon les conditions d\'annulation)', { pourcentage: rb.pourcentage }) : '';
   if (a.methode === 'geniuspay') {
-    return `Votre acompte vous sera remboursé : ${montant}${part}, par notre équipe, sur le moyen utilisé lors du paiement. Nous vous confirmerons le remboursement.`;
+    return t('Votre acompte vous sera remboursé : {montant}{part}, par notre équipe, sur le moyen utilisé lors du paiement. Nous vous confirmerons le remboursement.', { montant, part });
   }
-  return `Votre acompte vous est remboursé automatiquement : ${montant}${part}, sur le compte utilisé pour payer (PI-SPI). Vous recevrez une confirmation par email.`;
+  return t('Votre acompte vous est remboursé automatiquement : {montant}{part}, sur le compte utilisé pour payer (PI-SPI). Vous recevrez une confirmation par email.', { montant, part });
 }
 
 function libelleRemboursement(a) {
   const rb = a.remboursement || {};
-  if (rb.methode === 'retour') return 'Sur le compte utilisé pour payer (PI-SPI)';
-  if (rb.methode === 'paiement') return 'Par virement PI-SPI vers votre compte';
-  return a.methode === 'geniuspay' ? 'Par notre équipe, sur le moyen utilisé lors du paiement' : 'Par notre équipe';
+  if (rb.methode === 'retour') return t('Sur le compte utilisé pour payer (PI-SPI)');
+  if (rb.methode === 'paiement') return t('Par virement PI-SPI vers votre compte');
+  return a.methode === 'geniuspay' ? t('Par notre équipe, sur le moyen utilisé lors du paiement') : t('Par notre équipe');
 }
 
-const acompteConditions = () => require('./paiement/acompte').conditionsRemboursement();
+// Conditions de remboursement de l'acompte : texte de paiement/acompte en français, traduit ici pour le voyageur
+function acompteConditions() {
+  const acompte = require('./paiement/acompte');
+  if (Langue.courante() === 'fr') return acompte.conditionsRemboursement();
+  const partiel = acompte.pourcentageRembourse();
+  const suite = partiel >= 100 ? t('puis toujours en entier')
+    : partiel > 0 ? t('puis à {pourcentage} %', { pourcentage: partiel }) : t('puis plus du tout');
+  return t('En cas d\'annulation, l\'acompte est remboursé en entier si la demande est faite dans les {apresPaiement} jours suivant le paiement, {suite} ; aucun remboursement à moins de {avantArrivee} jours de l\'arrivée.', {
+    apresPaiement: Settings.get('remboursableApresPaiementJours'),
+    avantArrivee: Settings.get('nonRemboursableAvantArriveeJours'),
+    suite,
+  });
+}
 
 // Échapper les données saisies par le client avant de les insérer dans le HTML
 
@@ -184,7 +213,7 @@ class EmailService {
     const e = this.etablissement;
     const coordonnees = [e.telephone, e.email, e.adresse].filter(Boolean).map(esc).join(' &nbsp;·&nbsp; ');
     return `<!DOCTYPE html>
-<html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${esc(titre)}</title></head>
+<html lang="${Langue.courante()}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${esc(titre)}</title></head>
 <body style="margin:0;padding:0;background:#F4F2EE;">
 <span style="display:none;max-height:0;overflow:hidden;opacity:0;">${esc(prevue)}</span>
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#F4F2EE;padding:32px 12px;">
@@ -192,7 +221,7 @@ class EmailService {
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:600px;background:#FFFFFF;border:1px solid #E6E1D8;border-radius:12px;">
   <tr><td style="padding:28px 36px 20px;border-bottom:3px solid #E0A526;">
     <p style="margin:0;font-family:Arial,Helvetica,sans-serif;font-size:20px;font-weight:bold;letter-spacing:1px;color:${ACCENT};">${esc(e.nom)}</p>
-    <p style="margin:4px 0 0;font-family:Arial,Helvetica,sans-serif;font-size:12px;font-style:italic;color:#8A8F93;">${require('./Tenant').estPrincipale() ? 'Réservez. Séjournez. Profitez.' : 'Réservation via BABI RESIDENCE'}</p>
+    <p style="margin:4px 0 0;font-family:Arial,Helvetica,sans-serif;font-size:12px;font-style:italic;color:#8A8F93;">${require('./Tenant').estPrincipale() ? t('Réservez. Séjournez. Profitez.') : t('Réservation via BABI RESIDENCE')}</p>
   </td></tr>
   <tr><td style="padding:32px 36px 8px;font-family:Arial,Helvetica,sans-serif;font-size:15px;line-height:1.6;color:#3A4045;">
     <h1 style="margin:0 0 18px;font-family:Georgia,'Times New Roman',serif;font-size:24px;font-weight:normal;color:#0F1A2E;">${esc(titre)}</h1>
@@ -203,7 +232,7 @@ class EmailService {
     ${note ? `<p style="margin:20px 0 0;font-size:13px;color:#8A8F93;">${note}</p>` : ''}
   </td></tr>
   <tr><td style="padding:24px 36px 28px;font-family:Arial,Helvetica,sans-serif;font-size:12px;line-height:1.6;color:#8A8F93;border-top:1px solid #EFEBE3;">
-    ${esc(e.nom)}${coordonnees ? `<br>${coordonnees}` : ''}<br>Pour toute question, répondez simplement à cet email.
+    ${esc(e.nom)}${coordonnees ? `<br>${coordonnees}` : ''}<br>${t('Pour toute question, répondez simplement à cet email.')}
   </td></tr>
 </table>
 </td></tr>
@@ -225,12 +254,12 @@ class EmailService {
   lignesSejour(r, { montant = true } = {}) {
     const res = r.residenceInfo || r.residence || {};
     return [
-      ['Référence', esc(r.id)],
-      ['Résidence', `${esc(res.nom)}${res.localisation ? `<br><span style="color:#8A8F93;font-size:13px;">${esc(res.localisation)}</span>` : ''}`],
-      ['Séjour', `du ${date(r.dates.arrivee)} au ${date(r.dates.depart)}`],
-      r.voyageur ? ['Voyageur', `${esc(r.voyageur.prenom)} ${esc(r.voyageur.nom)}${r.voyageur.telephone ? `<br>${esc(r.voyageur.telephone)}` : ''}`] : null,
-      r.details?.nombrePersonnes ? ['Personnes', esc(r.details.nombrePersonnes)] : null,
-      montant ? ['Montant du séjour', fcfa(r.prixTotal)] : null,
+      [t('Référence'), esc(r.id)],
+      [t('Résidence'), `${esc(res.nom)}${res.localisation ? `<br><span style="color:#8A8F93;font-size:13px;">${esc(res.localisation)}</span>` : ''}`],
+      [t('Séjour'), t('du {arrivee} au {depart}', { arrivee: date(r.dates.arrivee), depart: date(r.dates.depart) })],
+      r.voyageur ? [t('Voyageur'), `${esc(r.voyageur.prenom)} ${esc(r.voyageur.nom)}${r.voyageur.telephone ? `<br>${esc(r.voyageur.telephone)}` : ''}`] : null,
+      r.details?.nombrePersonnes ? [t('Personnes'), esc(r.details.nombrePersonnes)] : null,
+      montant ? [t('Montant du séjour'), fcfa(r.prixTotal)] : null,
     ];
   }
 
@@ -262,21 +291,22 @@ class EmailService {
           bouton: { texte: 'Traiter la demande', url: `${urlSite()}/admin/reservations` },
         }),
       }),
-      this.envoyer({
+      // Email au voyageur, dans la langue de sa réservation (celui du partenaire reste en français)
+      Langue.avec(r.langue, async () => this.envoyer({
         to: r.client.email,
         replyTo: this.adresseReponse,
-        subject: `Votre demande de réservation - ${r.residence.nom}`,
+        subject: t('Votre demande de réservation - {residence}', { residence: r.residence.nom }),
         html: this.gabarit({
-          titre: 'Nous avons bien reçu votre demande',
-          prevue: `Votre demande pour ${r.residence.nom} est enregistrée. Aucun paiement n'a été effectué.`,
-          contenu: `<p style="margin:0 0 12px;">Bonjour ${esc(r.client.prenom)},</p>
-            <p style="margin:0 0 12px;">Merci pour votre demande. Nous vérifions la disponibilité et revenons vers vous rapidement par email. Aucun paiement n'a été effectué.</p>
+          titre: t('Nous avons bien reçu votre demande'),
+          prevue: t('Votre demande pour {residence} est enregistrée. Aucun paiement n\'a été effectué.', { residence: r.residence.nom }),
+          contenu: `<p style="margin:0 0 12px;">${t('Bonjour {prenom},', { prenom: esc(r.client.prenom) })}</p>
+            <p style="margin:0 0 12px;">${t('Merci pour votre demande. Nous vérifions la disponibilité et revenons vers vous rapidement par email. Aucun paiement n\'a été effectué.')}</p>
             ${this.details(this.lignesSejour(avecResidence))}
-            <p style="margin:0;">Une fois votre séjour confirmé, vous pourrez régler l'acompte en ligne depuis « Mes réservations ».</p>`,
-          bouton: { texte: 'Suivre ma réservation', url: await this.lienGestion(r.client) },
-          note: `Vous pouvez aussi retrouver votre réservation sur le site avec votre email et la référence ${esc(r.id)}.`,
+            <p style="margin:0;">${t('Une fois votre séjour confirmé, vous pourrez régler l\'acompte en ligne depuis « Mes réservations ».')}</p>`,
+          bouton: { texte: t('Suivre ma réservation'), url: await this.lienGestion(r.client) },
+          note: t('Vous pouvez aussi retrouver votre réservation sur le site avec votre email et la référence {reference}.', { reference: esc(r.id) }),
         }),
-      }),
+      })),
     ]);
     return true;
   }
@@ -414,12 +444,16 @@ class EmailService {
 
   // La veille de l'arrivée : adresse, contacts du partenaire, lien vers la réservation
   async sendRappelVeille(r) {
+    return Langue.avec(r.langue, () => this.rappelVeille(r));
+  }
+
+  async rappelVeille(r) {
     const e = this.etablissement;
     const res = r.residenceInfo || {};
     const lieu = [res.localisation, res.quartier, res.ville].filter(Boolean).join(', ');
     const carte = lieu ? `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`${res.nom || ''} ${lieu}`.trim())}` : null;
     const contact = [
-      e.telephone ? ['Téléphone', `<a href="tel:${esc(e.telephone.replace(/\s/g, ''))}" style="color:#0F1A2E;">${esc(e.telephone)}</a>`] : null,
+      e.telephone ? [t('Téléphone'), `<a href="tel:${esc(e.telephone.replace(/\s/g, ''))}" style="color:#0F1A2E;">${esc(e.telephone)}</a>`] : null,
       e.whatsapp ? ['WhatsApp', `<a href="https://wa.me/${esc(e.whatsapp.replace(/\D/g, ''))}" style="color:#0F1A2E;">${esc(e.whatsapp)}</a>`] : null,
       e.email ? ['Email', `<a href="mailto:${esc(e.email)}" style="color:#0F1A2E;">${esc(e.email)}</a>`] : null,
     ];
@@ -427,18 +461,20 @@ class EmailService {
     await this.envoyer({
       to: r.client.email,
       replyTo: this.adresseReponse,
-      subject: `C'est demain ! Votre séjour à ${res.nom || 'votre résidence'}`,
+      subject: t('C\'est demain ! Votre séjour à {residence}', { residence: res.nom || t('votre résidence') }),
       html: this.gabarit({
-        titre: 'Votre séjour commence demain',
-        prevue: `Arrivée le ${date(r.dates.arrivee)} à ${res.nom || 'votre résidence'}.`,
-        contenu: `<p style="margin:0 0 12px;">Bonjour ${esc(r.client.prenom)},</p>
-          <p style="margin:0 0 12px;">${pourAutrui ? `${esc(r.voyageur.prenom)} est attendu(e)` : 'Nous vous attendons'} demain, le <strong>${date(r.dates.arrivee)}</strong>, à <strong>${esc(res.nom)}</strong>. Voici tout ce qu'il faut pour arriver sereinement.</p>
+        titre: t('Votre séjour commence demain'),
+        prevue: t('Arrivée le {date} à {residence}.', { date: date(r.dates.arrivee), residence: res.nom || t('votre résidence') }),
+        contenu: `<p style="margin:0 0 12px;">${t('Bonjour {prenom},', { prenom: esc(r.client.prenom) })}</p>
+          <p style="margin:0 0 12px;">${pourAutrui
+            ? t('{prenom} est attendu(e) demain, le <strong>{date}</strong>, à <strong>{residence}</strong>. Voici tout ce qu\'il faut pour arriver sereinement.', { prenom: esc(r.voyageur.prenom), date: date(r.dates.arrivee), residence: esc(res.nom) })
+            : t('Nous vous attendons demain, le <strong>{date}</strong>, à <strong>{residence}</strong>. Voici tout ce qu\'il faut pour arriver sereinement.', { date: date(r.dates.arrivee), residence: esc(res.nom) })}</p>
           ${this.details(this.lignesSejour(r, { montant: false }))}
-          ${lieu ? `<p style="margin:0 0 12px;"><strong>Adresse :</strong> ${esc(lieu)}${carte ? ` · <a href="${esc(carte)}" style="color:#0F1A2E;">Ouvrir dans Google Maps</a>` : ''}</p>` : ''}
-          <p style="margin:0 0 4px;"><strong>Contact de ${esc(e.nom)}</strong> (pour l'heure d'arrivée et la remise des clés) :</p>
+          ${lieu ? `<p style="margin:0 0 12px;"><strong>${t('Adresse :')}</strong> ${esc(lieu)}${carte ? ` · <a href="${esc(carte)}" style="color:#0F1A2E;">${t('Ouvrir dans Google Maps')}</a>` : ''}</p>` : ''}
+          <p style="margin:0 0 4px;">${t('<strong>Contact de {nom}</strong> (pour l\'heure d\'arrivée et la remise des clés) :', { nom: esc(e.nom) })}</p>
           ${this.details(contact)}
-          <p style="margin:0;">Pensez à prévenir de votre heure d'arrivée. Bon séjour !</p>`,
-        bouton: { texte: 'Voir ma réservation', url: await this.lienGestion(r.client) },
+          <p style="margin:0;">${t('Pensez à prévenir de votre heure d\'arrivée. Bon séjour !')}</p>`,
+        bouton: { texte: t('Voir ma réservation'), url: await this.lienGestion(r.client) },
       }),
     });
   }
@@ -606,19 +642,19 @@ class EmailService {
     const extrait = message.texte.length > 400 ? `${message.texte.slice(0, 400)}…` : message.texte;
     const citation = `<blockquote style="margin:0 0 16px;padding:12px 16px;background:#F4F2EE;border-left:3px solid ${ACCENT};white-space:pre-wrap;">${esc(extrait)}</blockquote>`;
     if (destinataire === 'voyageur') {
-      await this.envoyer({
+      await Langue.avec(r.langue, async () => this.envoyer({
         to: r.client.email,
-        subject: `Nouveau message de ${this.nomEtablissement} · ${res.nom || 'votre réservation'}`,
+        subject: t('Nouveau message de {etablissement} · {residence}', { etablissement: this.nomEtablissement, residence: res.nom || t('votre réservation') }),
         html: this.gabarit({
-          titre: 'Vous avez un nouveau message',
+          titre: t('Vous avez un nouveau message'),
           prevue: extrait.slice(0, 120),
-          contenu: `<p style="margin:0 0 12px;">Bonjour ${esc(r.client.prenom)},</p>
-            <p style="margin:0 0 12px;"><strong>${esc(message.auteurNom || this.nomEtablissement)}</strong> vous a écrit au sujet de votre réservation à <strong>${esc(res.nom)}</strong> (réf. ${esc(r.id)}) :</p>
+          contenu: `<p style="margin:0 0 12px;">${t('Bonjour {prenom},', { prenom: esc(r.client.prenom) })}</p>
+            <p style="margin:0 0 12px;">${t('<strong>{auteur}</strong> vous a écrit au sujet de votre réservation à <strong>{residence}</strong> (réf. {reference}) :', { auteur: esc(message.auteurNom || this.nomEtablissement), residence: esc(res.nom), reference: esc(r.id) })}</p>
             ${citation}
-            <p style="margin:0;">Répondez depuis « Mes réservations ». Pour votre sécurité, ne versez jamais d'argent en dehors du site.</p>`,
-          bouton: { texte: 'Lire et répondre', url: await this.lienGestion(r.client) },
+            <p style="margin:0;">${t('Répondez depuis « Mes réservations ». Pour votre sécurité, ne versez jamais d\'argent en dehors du site.')}</p>`,
+          bouton: { texte: t('Lire et répondre'), url: await this.lienGestion(r.client) },
         }),
-      });
+      }));
       return;
     }
     await this.envoyer({
@@ -719,13 +755,17 @@ class EmailService {
   // ---------- Statut de la réservation ----------
 
   async sendStatusEmail(reservation, { message = null } = {}) {
-    const confirmee = reservation.statut === 'confirmee';
-    const nomResidence = reservation.residenceInfo?.nom || 'votre résidence';
-    await this.envoyer({
-      to: reservation.client.email,
-      replyTo: this.adresseReponse,
-      subject: confirmee ? `Réservation confirmée - ${nomResidence}` : `Réservation annulée - ${nomResidence}`,
-      html: this.generateStatusEmailHTML(reservation, message, await this.lienGestion(reservation.client)),
+    return Langue.avec(reservation.langue, async () => {
+      const confirmee = reservation.statut === 'confirmee';
+      const nomResidence = reservation.residenceInfo?.nom || t('votre résidence');
+      await this.envoyer({
+        to: reservation.client.email,
+        replyTo: this.adresseReponse,
+        subject: confirmee
+          ? t('Réservation confirmée - {residence}', { residence: nomResidence })
+          : t('Réservation annulée - {residence}', { residence: nomResidence }),
+        html: this.generateStatusEmailHTML(reservation, message, await this.lienGestion(reservation.client)),
+      });
     });
   }
 
@@ -735,31 +775,32 @@ class EmailService {
     const etat = acompte.etatAcompte(r);
     const blocs = [];
 
-    if (message) blocs.push(`<p style="margin:0 0 12px;"><strong>Message de notre équipe :</strong> ${esc(message)}</p>`);
+    if (message) blocs.push(`<p style="margin:0 0 12px;"><strong>${t('Message de notre équipe :')}</strong> ${esc(message)}</p>`);
 
     if (confirmee && etat.possible) {
-      blocs.push(`<p style="margin:0 0 8px;">Pour garantir votre séjour, réglez un acompte de <strong>${fcfa(etat.montant)}</strong> (${etat.pourcentage} % du séjour)
-        ${phraseMoyensDisponibles(etat.moyens)}.</p>
-        <p style="margin:0;">Le solde se règle ensuite en ligne ou à votre arrivée.</p>`);
+      blocs.push(`<p style="margin:0 0 8px;">${t('Pour garantir votre séjour, réglez un acompte de <strong>{montant}</strong> ({pourcentage} % du séjour) {moyens}.', { montant: fcfa(etat.montant), pourcentage: etat.pourcentage, moyens: phraseMoyensDisponibles(etat.moyens) })}</p>
+        <p style="margin:0;">${t('Le solde se règle ensuite en ligne ou à votre arrivée.')}</p>`);
     }
 
     if (!confirmee) {
       if (r.acompte?.paye) blocs.push(`<p style="margin:0 0 12px;">${phraseRemboursementAcompte(r)}</p>`);
-      if (r.solde?.paye) blocs.push(`<p style="margin:0 0 12px;">Le solde de ${fcfa(r.solde.montant)} que vous aviez réglé vous sera intégralement remboursé par notre équipe, qui vous contactera.</p>`);
+      if (r.solde?.paye) blocs.push(`<p style="margin:0 0 12px;">${t('Le solde de {montant} que vous aviez réglé vous sera intégralement remboursé par notre équipe, qui vous contactera.', { montant: fcfa(r.solde.montant) })}</p>`);
     }
 
     return this.gabarit({
-      titre: confirmee ? 'Votre réservation est confirmée' : 'Votre réservation est annulée',
-      prevue: confirmee ? `${r.residenceInfo?.nom || 'Votre résidence'} vous attend.` : 'Votre réservation a été annulée.',
-      contenu: `<p style="margin:0 0 12px;">Bonjour ${esc(r.client.prenom)},</p>
+      titre: confirmee ? t('Votre réservation est confirmée') : t('Votre réservation est annulée'),
+      prevue: confirmee
+        ? (r.residenceInfo?.nom ? t('{residence} vous attend.', { residence: r.residenceInfo.nom }) : t('Votre résidence vous attend.'))
+        : t('Votre réservation a été annulée.'),
+      contenu: `<p style="margin:0 0 12px;">${t('Bonjour {prenom},', { prenom: esc(r.client.prenom) })}</p>
         <p style="margin:0 0 12px;">${confirmee
-          ? 'Bonne nouvelle : votre séjour est confirmé. Nous avons hâte de vous accueillir.'
-          : 'Votre réservation a été annulée. N\'hésitez pas à nous contacter ou à choisir d\'autres dates.'}</p>
+          ? t('Bonne nouvelle : votre séjour est confirmé. Nous avons hâte de vous accueillir.')
+          : t('Votre réservation a été annulée. N\'hésitez pas à nous contacter ou à choisir d\'autres dates.')}</p>
         ${this.details(this.lignesSejour(r))}
         ${blocs.join('')}`,
       bouton: confirmee
-        ? { texte: etat.possible ? 'Payer l\'acompte' : 'Gérer ma réservation', url: lien }
-        : { texte: 'Voir nos résidences', url: `${urlSite()}/residences` },
+        ? { texte: etat.possible ? t('Payer l\'acompte') : t('Gérer ma réservation'), url: lien }
+        : { texte: t('Voir nos résidences'), url: `${urlSite()}/residences` },
     });
   }
 
@@ -788,49 +829,51 @@ class EmailService {
   }
 
   async sendRefusAnnulation(r) {
-    await this.envoyer({
+    return Langue.avec(r.langue, async () => this.envoyer({
       to: r.client.email,
       replyTo: this.adresseReponse,
-      subject: `Votre demande d'annulation - ${r.residenceInfo?.nom}`,
+      subject: t('Votre demande d\'annulation - {residence}', { residence: r.residenceInfo?.nom }),
       html: this.gabarit({
-        titre: 'Votre réservation est maintenue',
-        prevue: 'Votre demande d\'annulation n\'a pas pu être acceptée.',
-        contenu: `<p style="margin:0 0 12px;">Bonjour ${esc(r.client.prenom)},</p>
-          <p style="margin:0 0 12px;">Votre demande d'annulation n'a pas pu être acceptée : votre réservation est maintenue.</p>
-          ${r.demandeAnnulation?.reponse ? `<p style="margin:0 0 12px;"><strong>Message de notre équipe :</strong> ${esc(r.demandeAnnulation.reponse)}</p>` : ''}
+        titre: t('Votre réservation est maintenue'),
+        prevue: t('Votre demande d\'annulation n\'a pas pu être acceptée.'),
+        contenu: `<p style="margin:0 0 12px;">${t('Bonjour {prenom},', { prenom: esc(r.client.prenom) })}</p>
+          <p style="margin:0 0 12px;">${t('Votre demande d\'annulation n\'a pas pu être acceptée : votre réservation est maintenue.')}</p>
+          ${r.demandeAnnulation?.reponse ? `<p style="margin:0 0 12px;"><strong>${t('Message de notre équipe :')}</strong> ${esc(r.demandeAnnulation.reponse)}</p>` : ''}
           ${this.details(this.lignesSejour(r))}
-          <p style="margin:0;">Pour en discuter, répondez simplement à cet email.</p>`,
-        bouton: { texte: 'Gérer ma réservation', url: await this.lienGestion(r.client) },
+          <p style="margin:0;">${t('Pour en discuter, répondez simplement à cet email.')}</p>`,
+        bouton: { texte: t('Gérer ma réservation'), url: await this.lienGestion(r.client) },
       }),
-    });
+    }));
   }
 
   // ---------- Acompte ----------
 
   async sendAcompteRecu(r) {
-    const a = r.acompte;
-    const reste = Math.max(0, (Number(r.prixTotal) || 0) - (Number(a.montant) || 0));
-    await this.envoyer({
-      to: r.client.email,
-      replyTo: this.adresseReponse,
-      subject: `Reçu de votre acompte - ${r.residenceInfo?.nom}`,
-      html: this.gabarit({
-        titre: 'Acompte reçu, votre séjour est garanti',
-        prevue: `Nous avons bien reçu votre acompte de ${fcfa(a.montant)}.`,
-        contenu: `<p style="margin:0 0 12px;">Bonjour ${esc(r.client.prenom)},</p>
-          <p style="margin:0 0 12px;">Nous avons bien reçu votre acompte. Votre séjour est garanti.</p>
-          ${this.details([
-            ...this.lignesSejour(r),
-            ['Acompte réglé', `<strong>${fcfa(a.montant)}</strong>`],
-            ['Moyen de paiement', esc(nomMoyen(a.methode))],
-            ['Date du paiement', date(a.payeLe)],
-            ['Référence du paiement', esc(referencePaiement(a))],
-            ['Reste à régler', `<strong>${fcfa(reste)}</strong>`],
-          ])}
-          <p style="margin:0;">Le solde de ${fcfa(reste)} se règle en ligne depuis « Mes réservations » ou à votre arrivée, comme vous le préférez.</p>`,
-        bouton: { texte: 'Gérer ma réservation', url: await this.lienGestion(r.client) },
-        note: esc(acompteConditions()),
-      }),
+    return Langue.avec(r.langue, async () => {
+      const a = r.acompte;
+      const reste = Math.max(0, (Number(r.prixTotal) || 0) - (Number(a.montant) || 0));
+      await this.envoyer({
+        to: r.client.email,
+        replyTo: this.adresseReponse,
+        subject: t('Reçu de votre acompte - {residence}', { residence: r.residenceInfo?.nom }),
+        html: this.gabarit({
+          titre: t('Acompte reçu, votre séjour est garanti'),
+          prevue: t('Nous avons bien reçu votre acompte de {montant}.', { montant: fcfa(a.montant) }),
+          contenu: `<p style="margin:0 0 12px;">${t('Bonjour {prenom},', { prenom: esc(r.client.prenom) })}</p>
+            <p style="margin:0 0 12px;">${t('Nous avons bien reçu votre acompte. Votre séjour est garanti.')}</p>
+            ${this.details([
+              ...this.lignesSejour(r),
+              [t('Acompte réglé'), `<strong>${fcfa(a.montant)}</strong>`],
+              [t('Moyen de paiement'), esc(nomMoyen(a.methode))],
+              [t('Date du paiement'), date(a.payeLe)],
+              [t('Référence du paiement'), esc(referencePaiement(a))],
+              [t('Reste à régler'), `<strong>${fcfa(reste)}</strong>`],
+            ])}
+            <p style="margin:0;">${t('Le solde de {montant} se règle en ligne depuis « Mes réservations » ou à votre arrivée, comme vous le préférez.', { montant: fcfa(reste) })}</p>`,
+          bouton: { texte: t('Gérer ma réservation'), url: await this.lienGestion(r.client) },
+          note: esc(acompteConditions()),
+        }),
+      });
     });
   }
 
@@ -856,53 +899,59 @@ class EmailService {
   }
 
   async sendRemboursementEffectue(r) {
-    const a = r.acompte;
-    const rb = a.remboursement || {};
-    const partiel = rb.pourcentage && rb.pourcentage < 100;
-    await this.envoyer({
-      to: r.client.email,
-      replyTo: this.adresseReponse,
-      subject: `Remboursement de votre acompte - ${r.residenceInfo?.nom}`,
-      html: this.gabarit({
-        titre: 'Votre acompte a été remboursé',
-        prevue: `${fcfa(rb.montant ?? a.montant)} vous ont été remboursés.`,
-        contenu: `<p style="margin:0 0 12px;">Bonjour ${esc(r.client.prenom)},</p>
-          <p style="margin:0 0 12px;">Suite à l'annulation de votre réservation, nous vous avons remboursé ${partiel ? `${rb.pourcentage} % de votre acompte, conformément aux conditions d'annulation` : 'votre acompte'}.</p>
-          ${this.details([
-            ['Référence', esc(r.id)],
-            ['Résidence', esc(r.residenceInfo?.nom)],
-            ['Montant remboursé', `<strong>${fcfa(rb.montant ?? a.montant)}</strong>${partiel ? ` <span style="color:#8A8F93;">sur ${fcfa(a.montant)}</span>` : ''}`],
-            ['Remboursé', esc(libelleRemboursement(a))],
-            rb.reference ? ['Référence du remboursement', esc(rb.reference)] : null,
-          ])}
-          <p style="margin:0;">Selon votre banque ou votre opérateur, le montant peut apparaître sur votre compte sous quelques heures.</p>`,
-      }),
+    return Langue.avec(r.langue, async () => {
+      const a = r.acompte;
+      const rb = a.remboursement || {};
+      const partiel = rb.pourcentage && rb.pourcentage < 100;
+      await this.envoyer({
+        to: r.client.email,
+        replyTo: this.adresseReponse,
+        subject: t('Remboursement de votre acompte - {residence}', { residence: r.residenceInfo?.nom }),
+        html: this.gabarit({
+          titre: t('Votre acompte a été remboursé'),
+          prevue: t('{montant} vous ont été remboursés.', { montant: fcfa(rb.montant ?? a.montant) }),
+          contenu: `<p style="margin:0 0 12px;">${t('Bonjour {prenom},', { prenom: esc(r.client.prenom) })}</p>
+            <p style="margin:0 0 12px;">${partiel
+              ? t('Suite à l\'annulation de votre réservation, nous vous avons remboursé {pourcentage} % de votre acompte, conformément aux conditions d\'annulation.', { pourcentage: rb.pourcentage })
+              : t('Suite à l\'annulation de votre réservation, nous vous avons remboursé votre acompte.')}</p>
+            ${this.details([
+              [t('Référence'), esc(r.id)],
+              [t('Résidence'), esc(r.residenceInfo?.nom)],
+              [t('Montant remboursé'), `<strong>${fcfa(rb.montant ?? a.montant)}</strong>${partiel ? ` <span style="color:#8A8F93;">${t('sur {montant}', { montant: fcfa(a.montant) })}</span>` : ''}`],
+              [t('Remboursé'), esc(libelleRemboursement(a))],
+              rb.reference ? [t('Référence du remboursement'), esc(rb.reference)] : null,
+            ])}
+            <p style="margin:0;">${t('Selon votre banque ou votre opérateur, le montant peut apparaître sur votre compte sous quelques heures.')}</p>`,
+        }),
+      });
     });
   }
 
   // ---------- Solde ----------
 
   async sendSoldeRecu(r) {
-    const s = r.solde;
-    await this.envoyer({
-      to: r.client.email,
-      replyTo: this.adresseReponse,
-      subject: `Reçu de paiement : séjour réglé - ${r.residenceInfo?.nom}`,
-      html: this.gabarit({
-        titre: 'Votre séjour est entièrement réglé',
-        prevue: `Nous avons bien reçu le solde de ${fcfa(s.montant)}.`,
-        contenu: `<p style="margin:0 0 12px;">Bonjour ${esc(r.client.prenom)},</p>
-          <p style="margin:0 0 12px;">Nous avons bien reçu le solde de votre séjour. Rien ne vous sera demandé à l'arrivée.</p>
-          ${this.details([
-            ...this.lignesSejour(r),
-            ['Acompte', fcfa(r.acompte?.montant)],
-            ['Solde réglé', `<strong>${fcfa(s.montant)}</strong>`],
-            ['Moyen de paiement', esc(nomMoyen(s.methode))],
-            ['Date du paiement', date(s.payeLe)],
-            ['Référence du paiement', esc(s.reference || s.txId)],
-          ])}`,
-        bouton: { texte: 'Gérer ma réservation', url: await this.lienGestion(r.client) },
-      }),
+    return Langue.avec(r.langue, async () => {
+      const s = r.solde;
+      await this.envoyer({
+        to: r.client.email,
+        replyTo: this.adresseReponse,
+        subject: t('Reçu de paiement : séjour réglé - {residence}', { residence: r.residenceInfo?.nom }),
+        html: this.gabarit({
+          titre: t('Votre séjour est entièrement réglé'),
+          prevue: t('Nous avons bien reçu le solde de {montant}.', { montant: fcfa(s.montant) }),
+          contenu: `<p style="margin:0 0 12px;">${t('Bonjour {prenom},', { prenom: esc(r.client.prenom) })}</p>
+            <p style="margin:0 0 12px;">${t('Nous avons bien reçu le solde de votre séjour. Rien ne vous sera demandé à l\'arrivée.')}</p>
+            ${this.details([
+              ...this.lignesSejour(r),
+              [t('Acompte'), fcfa(r.acompte?.montant)],
+              [t('Solde réglé'), `<strong>${fcfa(s.montant)}</strong>`],
+              [t('Moyen de paiement'), esc(nomMoyen(s.methode))],
+              [t('Date du paiement'), date(s.payeLe)],
+              [t('Référence du paiement'), esc(s.reference || s.txId)],
+            ])}`,
+          bouton: { texte: t('Gérer ma réservation'), url: await this.lienGestion(r.client) },
+        }),
+      });
     });
   }
 
@@ -929,41 +978,45 @@ class EmailService {
 
   // Service de notation : invitation après le départ
   async sendInvitationAvis(r) {
-    const nomResidence = r.residenceInfo?.nom || 'votre résidence';
-    await this.envoyer({
-      to: r.client.email,
-      replyTo: this.adresseReponse,
-      subject: `Comment s'est passé votre séjour ? - ${nomResidence}`,
-      html: this.gabarit({
-        titre: 'Comment s\'est passé votre séjour ?',
-        prevue: `Notez ${nomResidence} en une minute.`,
-        contenu: `<p style="margin:0 0 12px;">Bonjour ${esc(r.client.prenom)},</p>
-          <p style="margin:0 0 12px;">Merci d'avoir séjourné à <strong>${esc(nomResidence)}</strong>. Votre avis aide les prochains voyageurs à choisir, et le partenaire à s'améliorer.</p>
-          <p style="margin:0;">Une note de 1 à 5 étoiles, quatre critères (propreté, conformité à l'annonce, accueil, rapport qualité-prix) et, si vous le souhaitez, un commentaire.</p>`,
-        bouton: { texte: 'Noter mon séjour', url: await this.lienGestion(r.client) },
-        note: `Vous pouvez noter ce séjour pendant ${require('./AvisService').DELAI_JOURS} jours après votre départ.`,
-      }),
+    return Langue.avec(r.langue, async () => {
+      const nomResidence = r.residenceInfo?.nom || t('votre résidence');
+      await this.envoyer({
+        to: r.client.email,
+        replyTo: this.adresseReponse,
+        subject: t('Comment s\'est passé votre séjour ? - {residence}', { residence: nomResidence }),
+        html: this.gabarit({
+          titre: t('Comment s\'est passé votre séjour ?'),
+          prevue: t('Notez {residence} en une minute.', { residence: nomResidence }),
+          contenu: `<p style="margin:0 0 12px;">${t('Bonjour {prenom},', { prenom: esc(r.client.prenom) })}</p>
+            <p style="margin:0 0 12px;">${t('Merci d\'avoir séjourné à <strong>{residence}</strong>. Votre avis aide les prochains voyageurs à choisir, et le partenaire à s\'améliorer.', { residence: esc(nomResidence) })}</p>
+            <p style="margin:0;">${t('Une note de 1 à 5 étoiles, quatre critères (propreté, conformité à l\'annonce, accueil, rapport qualité-prix) et, si vous le souhaitez, un commentaire.')}</p>`,
+          bouton: { texte: t('Noter mon séjour'), url: await this.lienGestion(r.client) },
+          note: t('Vous pouvez noter ce séjour pendant {jours} jours après votre départ.', { jours: require('./AvisService').DELAI_JOURS }),
+        }),
+      });
     });
   }
 
   async sendRappelSolde(r) {
-    const reste = Math.max(0, (Number(r.prixTotal) || 0) - (Number(r.acompte?.montant) || 0));
-    const etat = require('./paiement/acompte').etatSolde(r);
-    await this.envoyer({
-      to: r.client.email,
-      replyTo: this.adresseReponse,
-      subject: `Votre séjour approche - ${r.residenceInfo?.nom}`,
-      html: this.gabarit({
-        titre: 'Votre séjour approche',
-        prevue: `Arrivée le ${date(r.dates.arrivee)}. Il reste ${fcfa(reste)} à régler.`,
-        contenu: `<p style="margin:0 0 12px;">Bonjour ${esc(r.client.prenom)},</p>
-          <p style="margin:0 0 12px;">Nous avons hâte de vous accueillir le ${date(r.dates.arrivee)}. Il reste <strong>${fcfa(reste)}</strong> à régler pour votre séjour.</p>
-          ${this.details(this.lignesSejour(r))}
-          <p style="margin:0;">${etat.moyens?.length
-            ? `Vous pouvez le régler dès maintenant en ligne ${phraseMoyensDisponibles(etat.moyens)}, ou à votre arrivée.`
-            : 'Il se règle à votre arrivée.'}</p>`,
-        bouton: etat.moyens?.length ? { texte: 'Payer le solde en ligne', url: await this.lienGestion(r.client) } : null,
-      }),
+    return Langue.avec(r.langue, async () => {
+      const reste = Math.max(0, (Number(r.prixTotal) || 0) - (Number(r.acompte?.montant) || 0));
+      const etat = require('./paiement/acompte').etatSolde(r);
+      await this.envoyer({
+        to: r.client.email,
+        replyTo: this.adresseReponse,
+        subject: t('Votre séjour approche - {residence}', { residence: r.residenceInfo?.nom }),
+        html: this.gabarit({
+          titre: t('Votre séjour approche'),
+          prevue: t('Arrivée le {date}. Il reste {montant} à régler.', { date: date(r.dates.arrivee), montant: fcfa(reste) }),
+          contenu: `<p style="margin:0 0 12px;">${t('Bonjour {prenom},', { prenom: esc(r.client.prenom) })}</p>
+            <p style="margin:0 0 12px;">${t('Nous avons hâte de vous accueillir le {date}. Il reste <strong>{montant}</strong> à régler pour votre séjour.', { date: date(r.dates.arrivee), montant: fcfa(reste) })}</p>
+            ${this.details(this.lignesSejour(r))}
+            <p style="margin:0;">${etat.moyens?.length
+              ? t('Vous pouvez le régler dès maintenant en ligne {moyens}, ou à votre arrivée.', { moyens: phraseMoyensDisponibles(etat.moyens) })
+              : t('Il se règle à votre arrivée.')}</p>`,
+          bouton: etat.moyens?.length ? { texte: t('Payer le solde en ligne'), url: await this.lienGestion(r.client) } : null,
+        }),
+      });
     });
   }
 

@@ -4,6 +4,7 @@ import { FaFacebook, FaInstagram, FaTiktok, FaPhone, FaEnvelope, FaMapMarkerAlt,
 import { FaXTwitter } from 'react-icons/fa6';
 import useEtablissement from '../hooks/useEtablissement';
 import { getClientToken } from '../config/api';
+import useLangue from '../i18n';
 import './Footer.css';
 
 const sansEspaces = (t) => String(t || '').replace(/[^\d+]/g, '');
@@ -11,6 +12,7 @@ const sansEspaces = (t) => String(t || '').replace(/[^\d+]/g, '');
 /** Pied de page : coordonnées et réseaux réglés dans le back-office (Paramètres). */
 const Footer = () => {
   const etab = useEtablissement();
+  const { t } = useLangue();
   useLocation(); // relu à chaque page : le lien suit la session du client
   const clientConnu = Boolean(getClientToken());
   const reseaux = [
@@ -25,7 +27,7 @@ const Footer = () => {
       <div className="container">
         <div className="footer-content">
           <div className="footer-section footer-marque">
-            <Link to="/" className="footer-logo" aria-label={`${etab.nom} : accueil`}>
+            <Link to="/" className="footer-logo" aria-label={`${etab.nom} : ${t('accueil')}`}>
               <img src="/images/logo-babi-clair.svg" alt="" width="72" height="60" loading="lazy" />
             </Link>
             <p className="footer-nom">{etab.nom}</p>
@@ -40,7 +42,7 @@ const Footer = () => {
           </div>
 
           <div className="footer-section">
-            <h3>Nous contacter</h3>
+            <h3>{t('Nous contacter')}</h3>
             <div className="contact-info">
               {etab.telephone && (
                 <a className="contact-item" href={`tel:${sansEspaces(etab.telephone)}`}>
@@ -66,34 +68,34 @@ const Footer = () => {
           </div>
 
           <div className="footer-section">
-            <h3>Explorer</h3>
+            <h3>{t('Explorer')}</h3>
             <ul className="footer-links">
-              <li><Link to="/">Accueil</Link></li>
-              <li><Link to="/residences">Nos résidences</Link></li>
-              <li><Link to="/favorites">Favoris</Link></li>
-              {clientConnu && <li><Link to="/mes-reservations">Mes réservations</Link></li>}
-              <li><Link to="/devenir-partenaire">Devenir partenaire</Link></li>
+              <li><Link to="/">{t('Accueil')}</Link></li>
+              <li><Link to="/residences">{t('Nos résidences')}</Link></li>
+              <li><Link to="/favorites">{t('Favoris')}</Link></li>
+              {clientConnu && <li><Link to="/mes-reservations">{t('Mes réservations')}</Link></li>}
+              <li><Link to="/devenir-partenaire">{t('Devenir partenaire')}</Link></li>
             </ul>
           </div>
 
           <div className="footer-section">
-            <h3>Séjours</h3>
+            <h3>{t('Séjours')}</h3>
             <ul className="footer-links">
-              <li><Link to="/residences?sejour=court">Courte durée</Link></li>
-              <li><Link to="/residences?sejour=long">Longue durée</Link></li>
-              <li><Link to="/residences?sejour=standing">Résidences de standing</Link></li>
+              <li><Link to="/residences?sejour=court">{t('Courte durée')}</Link></li>
+              <li><Link to="/residences?sejour=long">{t('Longue durée')}</Link></li>
+              <li><Link to="/residences?sejour=standing">{t('Résidences de standing')}</Link></li>
             </ul>
           </div>
         </div>
 
         <div className="footer-bottom">
-          <p>&copy; {new Date().getFullYear()} {etab.nom}. Tous droits réservés.</p>
-          <nav className="footer-legal" aria-label="Informations légales">
-            <Link to="/conditions">Conditions générales</Link>
-            <Link to="/confidentialite">Confidentialité</Link>
-            <Link to="/mentions-legales">Mentions légales</Link>
+          <p>&copy; {new Date().getFullYear()} {etab.nom}. {t('Tous droits réservés.')}</p>
+          <nav className="footer-legal" aria-label={t('Informations légales')}>
+            <Link to="/conditions">{t('Conditions générales')}</Link>
+            <Link to="/confidentialite">{t('Confidentialité')}</Link>
+            <Link to="/mentions-legales">{t('Mentions légales')}</Link>
           </nav>
-          <p>Paiements sécurisés : Mobile Money, carte bancaire, PI-SPI</p>
+          <p>{t('Paiements sécurisés : Mobile Money, carte bancaire, PI-SPI')}</p>
         </div>
       </div>
     </footer>

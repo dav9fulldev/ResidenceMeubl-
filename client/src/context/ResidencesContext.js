@@ -2,6 +2,7 @@ import React, { createContext, useCallback, useContext, useEffect, useMemo, useS
 import { API_ENDPOINTS, apiRequest, getAdminToken, setAdminToken, getClientToken } from '../config/api';
 import { compresserImage } from '../utils/fichiers';
 import { fromApiResidence, toApiResidence } from '../config/mappers';
+import { getLangue } from '../i18n';
 
 const ResidencesContext = createContext();
 
@@ -100,6 +101,8 @@ export const ResidencesProvider = ({ children }) => {
         nombrePersonnes: Number(data.guests),
         notes: data.specialRequests || '',
         accepteConditions: data.accepteConditions === true,
+        // Langue du site : les emails au voyageur seront envoyés dans cette langue
+        langue: getLangue(),
         voyageur: data.pourAutrui
           ? { prenom: data.voyageurPrenom, nom: data.voyageurNom, telephone: data.voyageurTelephone }
           : undefined,

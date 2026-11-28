@@ -7,16 +7,18 @@ import ResidenceCard from '../components/ResidenceCard';
 import useEtablissement from '../hooks/useEtablissement';
 import './Favorites.css';
 import useSeo from '../hooks/useSeo';
+import useLangue from '../i18n';
 
 const Favorites = () => {
-  useSeo({ titre: 'Mes favoris', indexer: false });
+  const { t } = useLangue();
+  useSeo({ titre: t('Mes favoris'), indexer: false });
   const { favorites, favoriteIds, surCompte } = useFavorites();
   const { loading } = useResidences();
   const { email: EMAIL } = useEtablissement();
 
   // Favoris enregistrés, catalogue pas encore chargé
   if (loading && favoriteIds.length > 0) {
-    return <div className="favorites-page"><div className="container"><p className="page-chargement" role="status">Chargement de vos favoris…</p></div></div>;
+    return <div className="favorites-page"><div className="container"><p className="page-chargement" role="status">{t('Chargement de vos favoris…')}</p></div></div>;
   }
 
   if (favorites.length === 0) {
@@ -25,13 +27,12 @@ const Favorites = () => {
         <div className="container">
           <div className="empty-favorites">
             <div className="empty-icon">💔</div>
-            <h1>Aucun favori pour le moment</h1>
+            <h1>{t('Aucun favori pour le moment')}</h1>
             <p>
-              Vous n'avez pas encore ajouté de résidences à vos favoris. 
-              Parcourez nos résidences et ajoutez celles qui vous plaisent !
+              {t('Vous n\'avez pas encore ajouté de résidences à vos favoris. Parcourez nos résidences et ajoutez celles qui vous plaisent !')}
             </p>
             <Link to="/residences" className="btn btn-primary btn-large">
-              Découvrir nos résidences
+              {t('Découvrir nos résidences')}
             </Link>
           </div>
         </div>
@@ -44,14 +45,14 @@ const Favorites = () => {
       <div className="container">
         {/* En-tête */}
         <div className="page-header">
-          <h1>Mes Favoris</h1>
+          <h1>{t('Mes favoris')}</h1>
           <p>
-            {favorites.length} résidence{favorites.length > 1 ? 's' : ''} dans vos favoris
+            {t(favorites.length > 1 ? '{n} résidences dans vos favoris' : '{n} résidence dans vos favoris', { n: favorites.length })}
           </p>
           <p className="favoris-sync">
             {surCompte
-              ? 'Connecté à votre compte : vos favoris vous suivent sur tous vos appareils.'
-              : 'Vos favoris sont gardés sur cet appareil. Connectez-vous à votre compte (lien reçu lors d’une réservation) pour les retrouver partout.'}
+              ? t('Connecté à votre compte : vos favoris vous suivent sur tous vos appareils.')
+              : t('Vos favoris sont gardés sur cet appareil. Connectez-vous à votre compte (lien reçu lors d’une réservation) pour les retrouver partout.')}
           </p>
         </div>
 
@@ -65,17 +66,17 @@ const Favorites = () => {
         {/* Actions supplémentaires */}
         <div className="favorites-actions">
           <div className="actions-content">
-            <h3>Besoin d'aide pour choisir ?</h3>
+            <h3>{t('Besoin d\'aide pour choisir ?')}</h3>
             <p>
-              Comparez vos résidences favorites et contactez-nous pour des conseils personnalisés.
+              {t('Comparez vos résidences favorites et contactez-nous pour des conseils personnalisés.')}
             </p>
             <div className="action-buttons">
               <Link to="/residences" className="btn btn-secondary">
-                Voir toutes les résidences
+                {t('Voir toutes les résidences')}
               </Link>
               {EMAIL && (
                 <a href={`mailto:${EMAIL}`} className="btn btn-outline">
-                  Nous contacter
+                  {t('Nous contacter')}
                 </a>
               )}
             </div>

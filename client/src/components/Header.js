@@ -5,6 +5,7 @@ import { FaHeart, FaBars, FaTimes, FaSearch, FaMoon, FaSun } from 'react-icons/f
 import useTheme from '../hooks/useTheme';
 import LogoBabi from './LogoBabi';
 import { getClientToken } from '../config/api';
+import useLangue from '../i18n';
 import './Header.css';
 
 const Header = () => {
@@ -13,6 +14,7 @@ const Header = () => {
   const { favorites } = useFavorites();
   const location = useLocation();
   const { theme, toggleTheme } = useTheme();
+  const { t, langue, setLangue } = useLangue();
   // « Mes réservations » n'est pas proposé au public : seulement au client qui a une session sur
   // cet appareil (après une réservation, une connexion ou le lien d'un email). Relu à chaque page.
   const clientConnu = Boolean(getClientToken()) || location.pathname === '/mes-reservations';
@@ -47,7 +49,7 @@ const Header = () => {
     <header className="header">
       <div className="header-container">
         <div className="logo">
-          <Link to="/" onClick={closeMenu} aria-label="BABI RESIDENCE, accueil">
+          <Link to="/" onClick={closeMenu} aria-label={t('BABI RESIDENCE, accueil')}>
             <LogoBabi className="logo-image" />
             <span className="logo-texte">
               <b>BABI</b>
@@ -64,7 +66,7 @@ const Header = () => {
                 className={`nav-link ${isActive('/') ? 'active' : ''}`}
                 onClick={closeMenu}
               >
-                Accueil
+                {t('Accueil')}
               </Link>
             </li>
             <li className="nav-item">
@@ -73,7 +75,7 @@ const Header = () => {
                 className={`nav-link ${isActive('/residences') ? 'active' : ''}`}
                 onClick={closeMenu}
               >
-                Résidences
+                {t('Résidences')}
               </Link>
             </li>
             <li className="nav-item">
@@ -83,7 +85,7 @@ const Header = () => {
                 onClick={closeMenu}
               >
                 <FaHeart className="favorites-icon" />
-                Favoris
+                {t('Favoris')}
                 {favorites.length > 0 && (
                   <span className="favorites-count">{favorites.length}</span>
                 )}
@@ -96,13 +98,13 @@ const Header = () => {
                   className={`nav-link ${isActive('/mes-reservations') ? 'active' : ''}`}
                   onClick={closeMenu}
                 >
-                  Mes réservations
+                  {t('Mes réservations')}
                 </Link>
               </li>
             )}
             <li className="nav-item nav-item-hote">
               <Link to="/devenir-partenaire" className={`nav-link ${isActive('/devenir-partenaire') ? 'active' : ''}`} onClick={closeMenu}>
-                Devenir partenaire
+                {t('Devenir partenaire')}
               </Link>
             </li>
           </ul>
@@ -110,12 +112,21 @@ const Header = () => {
 
         <div className="header-actions">
           {/* Espace des partenaires (gestionnaires de résidences) */}
-          <Link to="/devenir-partenaire" className="header-hote" onClick={closeMenu}>Devenir partenaire</Link>
+          <Link to="/devenir-partenaire" className="header-hote" onClick={closeMenu}>{t('Devenir partenaire')}</Link>
+          <button
+            type="button"
+            className="langue-toggle"
+            onClick={() => setLangue(langue === 'fr' ? 'en' : 'fr')}
+            aria-label={langue === 'fr' ? 'View the site in English' : 'Voir le site en français'}
+            lang={langue === 'fr' ? 'en' : 'fr'}
+          >
+            {langue === 'fr' ? 'EN' : 'FR'}
+          </button>
           <button
             className="theme-toggle"
             onClick={toggleTheme}
-            aria-label={theme === 'dark' ? 'Passer en mode clair' : 'Passer en mode sombre'}
-            title={theme === 'dark' ? 'Mode clair' : 'Mode sombre'}
+            aria-label={theme === 'dark' ? t('Passer en mode clair') : t('Passer en mode sombre')}
+            title={theme === 'dark' ? t('Mode clair') : t('Mode sombre')}
           >
             {theme === 'dark' ? <FaSun /> : <FaMoon />}
           </button>
@@ -123,7 +134,7 @@ const Header = () => {
           <button 
             className="search-toggle"
             onClick={toggleSearch}
-            aria-label="Rechercher"
+            aria-label={t('Rechercher')}
           >
             <FaSearch />
           </button>
@@ -131,7 +142,7 @@ const Header = () => {
           <button 
             className="mobile-menu-toggle"
             onClick={toggleMenu}
-            aria-label={isMenuOpen ? 'Fermer le menu' : 'Ouvrir le menu'}
+            aria-label={isMenuOpen ? t('Fermer le menu') : t('Ouvrir le menu')}
             aria-expanded={isMenuOpen}
           >
             {isMenuOpen ? <FaTimes /> : <FaBars />}
@@ -145,7 +156,7 @@ const Header = () => {
           <div className="search-container">
             <input
               type="text"
-              placeholder="Rechercher une résidence, ville ou quartier..."
+              placeholder={t('Rechercher une résidence, ville ou quartier...')}
               className="search-input"
             />
             <button className="search-button">

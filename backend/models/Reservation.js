@@ -30,6 +30,8 @@ class Reservation {
     // Acceptation des conditions générales : version et date (voir services/Conditions.js)
     this.conditions = data.conditions || null;
     this.tarification = data.tarification || null;
+    // Langue du voyageur sur le site (emails qui lui sont envoyés)
+    this.langue = data.langue === 'en' ? 'en' : 'fr';
   }
 
   // Générer un ID unique
@@ -106,7 +108,8 @@ class Reservation {
       prixTotal: this.prixTotal,
       notes: this.notes || '',
       statut: this.getStatutFrancais(),
-      dateCreation: this.dateCreation
+      dateCreation: this.dateCreation,
+      langue: this.langue,
     };
   }
 
