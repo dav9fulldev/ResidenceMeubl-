@@ -1,6 +1,7 @@
 import React, { useEffect } from 'react';
 import { Link } from 'react-router-dom';
 import useEtablissement from '../hooks/useEtablissement';
+import useSeo from '../hooks/useSeo';
 import './Legal.css';
 
 /**
@@ -24,7 +25,8 @@ const Mail = ({ adresse }) => (adresse ? <a href={`mailto:${adresse}`}>{adresse}
 const Ligne = ({ libelle, children }) => (children ? <div><dt>{libelle}</dt><dd>{children}</dd></div> : null);
 
 const PageLegale = ({ titre, intro, children }) => {
-  useEffect(() => { document.title = `${titre} · BABI RESIDENCE`; window.scrollTo(0, 0); }, [titre]);
+  useSeo({ titre });
+  useEffect(() => { window.scrollTo(0, 0); }, [titre]);
   return (
     <div className="legal-page">
       <div className="container legal-contenu">

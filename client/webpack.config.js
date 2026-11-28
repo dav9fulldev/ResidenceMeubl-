@@ -72,7 +72,10 @@ module.exports = (env, argv) => {
     },
     plugins: [
       new HtmlWebpackPlugin({
-        template: './public/index.html'
+        template: './public/index.html',
+        // Adresse publique du site (aperçus WhatsApp / Facebook de la page d'accueil) : SITE_URL,
+        // sinon l'adresse de production fournie par Vercel au build ; vide en local
+        siteUrl: (process.env.SITE_URL || (process.env.VERCEL_PROJECT_PRODUCTION_URL ? `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}` : '')).replace(/\/$/, ''),
       }),
       new webpack.DefinePlugin({
         'process.env.REACT_APP_API_URL': JSON.stringify(process.env.REACT_APP_API_URL || ''),

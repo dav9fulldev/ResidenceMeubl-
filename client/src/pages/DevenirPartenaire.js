@@ -1,4 +1,5 @@
-import React, { useEffect } from 'react';
+import React from 'react';
+import useSeo from '../hooks/useSeo';
 import { Link } from 'react-router-dom';
 import { FaUserPlus, FaShieldAlt, FaCalendarCheck, FaMoneyBillWave, FaSignInAlt } from 'react-icons/fa';
 import './DevenirPartenaire.css';
@@ -12,7 +13,7 @@ const ETAPES = [
 
 /** Page des partenaires BABI (gestionnaires de résidences) : inscription ou connexion à leur espace. */
 const DevenirPartenaire = () => {
-  useEffect(() => { document.title = 'Devenir partenaire · BABI RESIDENCE'; }, []);
+  useSeo({ titre: 'Devenir partenaire', description: 'Propriétaires, gestionnaires, agences : publiez vos résidences meublées à Abidjan, recevez des réservations et des paiements sécurisés.' });
   return (
     <div className="hote-page">
       <section className="hote-hero">

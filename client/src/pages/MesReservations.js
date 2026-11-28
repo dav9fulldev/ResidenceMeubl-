@@ -6,6 +6,7 @@ import PaiementAcompte, { preparerPaiementDirect } from '../components/PaiementA
 import { Etoiles, FormulaireAvis } from '../components/Avis';
 import { useFavorites } from '../context/FavoritesContext';
 import './MesReservations.css';
+import useSeo from '../hooks/useSeo';
 
 const fcfa = (n) => `${Number(n).toLocaleString('fr-FR')} FCFA`;
 const dateCourte = (d) => new Date(d).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long' });
@@ -50,6 +51,7 @@ const oublierEmail = () => { try { localStorage.removeItem('clientEmail'); local
  *  - personne de connu : rien à remplir, invitation à découvrir les résidences.
  */
 const MesReservations = () => {
+  useSeo({ titre: 'Mes réservations', indexer: false });
   const location = useLocation();
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();

@@ -3065,3 +3065,37 @@ test('sauvegarde : export complet chiffré, illisible sans la phrase secrète, r
   const premiere = relu.split('\n').map(l => EJSON.parse(l, { relaxed: false })).find(l => l.c === 'reservations');
   assert.ok(premiere.d.dateCreation instanceof Date);
 });
+
+test('référencement : robots.txt, plan du site, aperçus pour les réseaux sociaux', async () => {
+  const avant = process.env.FRONTEND_URL;
+  process.env.FRONTEND_URL = 'https://babi.example.ci/,https://autre.example.ci';
+  try {
+    const robots = await fetch(`${baseUrl}/api/seo/robots.txt`).then(r => r.text());
+    assert.match(robots, /Disallow: \/admin/);
+    assert.match(robots, /Sitemap: https:\/\/babi\.example\.ci\/sitemap\.xml/);
+
+    const plan = await fetch(`${baseUrl}/api/seo/sitemap.xml`);
+    assert.equal(plan.status, 200);
+    assert.match(plan.headers.get('content-type'), /xml/);
+    const xml = await plan.text();
+    assert.match(xml, /<loc>https:\/\/babi\.example\.ci\/residences<\/loc>/);
+    assert.match(xml, /<loc>https:\/\/babi\.example\.ci\/residence\/1<\/loc>/);
+    assert.ok(!xml.includes('/admin'));
+
+    const fiche = await fetch(`${baseUrl}/api/seo/apercu?chemin=/residence/1`);
+    assert.equal(fiche.status, 200);
+    const html = await fiche.text();
+    assert.match(html, /<meta property="og:title" content="[^"]+\| /);
+    assert.match(html, /og:url" content="https:\/\/babi\.example\.ci\/residence\/1"/);
+    assert.match(html, /FCFA la nuit/);
+    assert.equal((await fetch(`${baseUrl}/api/seo/apercu?chemin=/residence/999999`)).status, 404);
+    assert.equal((await fetch(`${baseUrl}/api/seo/apercu?chemin=/admin`)).status, 404);
+    const page = await fetch(`${baseUrl}/api/seo/apercu?chemin=/residences`).then(r => r.text());
+    assert.match(page, /Nos résidences meublées/);
+    // Rien n'est interprété : le chemin est seulement comparé
+    assert.equal((await fetch(`${baseUrl}/api/seo/apercu?chemin=${encodeURIComponent('/"><script>')}`)).status, 404);
+  } finally {
+    process.env.FRONTEND_URL = avant;
+    if (avant === undefined) delete process.env.FRONTEND_URL;
+  }
+});

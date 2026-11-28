@@ -7,8 +7,10 @@ import SmartSearch, { CriteresCompris } from '../components/SmartSearch';
 import ResidenceCard from '../components/ResidenceCard';
 import { scoreIci } from '../utils/booster';
 import './Residences.css';
+import useSeo from '../hooks/useSeo';
 
 const Residences = () => {
+  useSeo({ titre: 'Nos résidences meublées à Abidjan', description: 'Appartements et villas meublés à Abidjan, vérifiés par notre équipe : comparez les prix, les quartiers et les avis, réservez en ligne.' });
   const [searchQuery, setSearchQuery] = useState('');
   const [filters, setFilters] = useState({
     priceMin: '',

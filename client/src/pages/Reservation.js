@@ -8,6 +8,7 @@ import { useResidences } from '../context/ResidencesContext';
 import useEtablissement from '../hooks/useEtablissement';
 import { API_ENDPOINTS, apiRequest, getClientToken, setClientToken } from '../config/api';
 import './Reservation.css';
+import useSeo from '../hooks/useSeo';
 
 const ETAPES = ['Votre séjour', 'Vos coordonnées', 'Vérification'];
 const CHAMPS_ETAPE = [['arrivalDate', 'departureDate', 'guests'], ['firstName', 'lastName', 'email', 'phone'], []];
@@ -16,6 +17,7 @@ const fcfa = (n) => `${Math.round(Number(n) || 0).toLocaleString('fr-FR')} FCFA`
 const dateLongue = (d) => (d ? new Date(`${d}T00:00:00`).toLocaleDateString('fr-FR', { weekday: 'short', day: 'numeric', month: 'long', year: 'numeric' }) : '—');
 
 const Reservation = () => {
+  useSeo({ titre: 'Réserver', indexer: false });
   const [searchParams] = useSearchParams();
   const navigate = useNavigate();
   const { getResidenceById, createReservation, offline, loading } = useResidences();

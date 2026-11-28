@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { useParams, Link, useNavigate, useSearchParams } from 'react-router-dom';
+import useSeo from '../hooks/useSeo';
 import {
   FaStar, FaBed, FaBath, FaUsers, FaMapMarkerAlt, FaArrowLeft, FaCheck, FaHeart, FaRegHeart,
   FaChevronLeft, FaChevronRight, FaWifi, FaSnowflake, FaUtensils, FaShieldAlt, FaParking, FaLeaf,
@@ -60,9 +61,26 @@ const ResidenceDetail = () => {
     return () => { document.removeEventListener('keydown', touche); document.body.style.overflow = ''; };
   }, [visionneuse, residence]);
 
-  useEffect(() => {
-    if (residence) document.title = `${residence.name} · BABI RESIDENCE`;
-  }, [residence]);
+  // Référencement : titre, description et fiche « hébergement » pour Google (note issue des avis)
+  useSeo(residence ? {
+    titre: `${residence.name}${residence.neighborhood ? ` – ${residence.neighborhood}` : ''}`,
+    description: `${Number(residence.price).toLocaleString('fr-FR')} FCFA la nuit · ${residence.bedrooms} chambre${residence.bedrooms > 1 ? 's' : ''} · ${residence.maxGuests} personnes. ${residence.description || ''}`.slice(0, 200),
+    donnees: {
+      '@context': 'https://schema.org',
+      '@type': 'Accommodation',
+      name: residence.name,
+      description: residence.description || undefined,
+      url: `${window.location.origin}/residence/${residence.id}`,
+      image: (residence.images || []).slice(0, 6),
+      numberOfRooms: residence.bedrooms || undefined,
+      numberOfBathroomsTotal: residence.bathrooms || undefined,
+      occupancy: residence.maxGuests ? { '@type': 'QuantitativeValue', maxValue: residence.maxGuests } : undefined,
+      address: { '@type': 'PostalAddress', addressLocality: residence.location || undefined, streetAddress: residence.neighborhood || undefined, addressCountry: 'CI' },
+      amenityFeature: (residence.amenities || []).slice(0, 20).map(a => ({ '@type': 'LocationFeatureSpecification', name: String(a), value: true })),
+      ...(residence.rating && residence.reviews ? { aggregateRating: { '@type': 'AggregateRating', ratingValue: Number(residence.rating), reviewCount: Number(residence.reviews), bestRating: 5, worstRating: 1 } } : {}),
+      offers: { '@type': 'Offer', price: Number(residence.price), priceCurrency: 'XOF', availability: residence.availability?.status === 'maintenance' ? 'https://schema.org/OutOfStock' : 'https://schema.org/InStock' },
+    },
+  } : { titre: 'Résidence' });
 
   if (loading) {
     return (

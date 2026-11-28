@@ -1,4 +1,0 @@
-# https://www.robotstxt.org/robotstxt.html
-User-agent: *
-# Back-office : jamais indexé par les moteurs de recherche
-Disallow: /admin
