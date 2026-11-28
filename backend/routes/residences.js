@@ -314,6 +314,23 @@ router.post('/statistiques', statsLimiter, async (req, res) => {
  * @route   GET /api/residences/:id/avis
  * @desc    Service de notation : moyenne, critères et derniers avis des voyageurs
  */
+/**
+ * @route   GET /api/residences/:id/devis?arrivee=AAAA-MM-JJ&depart=AAAA-MM-JJ
+ * @desc    Prix d'un séjour (saisons, réductions longs séjours) : affiché avant la réservation
+ */
+router.get('/:id/devis', async (req, res) => {
+  try {
+    const residence = await ResidenceService.getResidenceById(req.params.id);
+    if (!residence) return res.status(404).json({ success: false, message: 'Résidence introuvable' });
+    const devis = require('../services/Tarifs').devis(residence, String(req.query.arrivee || ''), String(req.query.depart || ''));
+    if (!devis) return res.status(400).json({ success: false, message: 'Dates invalides' });
+    res.json({ success: true, data: devis });
+  } catch (error) {
+    console.error('Erreur devis :', error);
+    res.status(500).json({ success: false, message: 'Erreur lors du calcul du prix' });
+  }
+});
+
 router.get('/:id/avis', async (req, res) => {
   try {
     const id = Number(req.params.id);

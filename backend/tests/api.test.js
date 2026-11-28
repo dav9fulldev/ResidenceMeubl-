@@ -3239,3 +3239,56 @@ test('calendriers iCal : import Airbnb/Booking (dates bloquées, conflits), expo
   await db.collection('reservations').deleteMany({ residenceId: 9101 });
   await db.collection('residences').deleteOne({ id: 9101 });
 });
+
+test('tarifs : saisons (y compris chaque année), réductions semaine/mois, devis public = prix de la réservation', async () => {
+  const Tarifs = require('../services/Tarifs');
+  const r = { prix: 50000, tarifs: { reductionSemaine: 10, reductionMois: 25, saisons: [
+    { nom: 'Fêtes', debut: '2029-12-20', fin: '2030-01-05', prix: 80000, annuel: true },
+    { nom: 'CAN', debut: '2030-02-01', fin: '2030-02-03', prix: 70000 },
+  ] } };
+  // 2 nuits normales
+  assert.deepEqual(Tarifs.devis(r, '2030-03-01', '2030-03-03'), { nuits: 2, lignes: [{ libelle: 'Tarif normal', prix: 50000, nuits: 2, montant: 100000 }], sousTotal: 100000, reduction: null, total: 100000 });
+  // À cheval sur une saison : 31/01 normal, 01-03/02 CAN, 04/02 normal (départ le 05)
+  const d = Tarifs.devis(r, '2030-01-31', '2030-02-05');
+  assert.equal(d.sousTotal, 2 * 50000 + 3 * 70000);
+  // Saison annuelle d'une autre année, à cheval sur le 31 décembre
+  assert.equal(Tarifs.devis(r, '2031-12-30', '2032-01-02').total, 3 * 80000);
+  // Semaine : −10 % ; mois : −25 % (remplace la semaine)
+  assert.equal(Tarifs.devis(r, '2030-03-01', '2030-03-08').total, 7 * 50000 * 0.9);
+  const mois = Tarifs.devis(r, '2030-03-01', '2030-03-29');
+  assert.equal(mois.reduction.pourcentage, 25);
+  assert.equal(mois.total, 28 * 50000 - Math.round(28 * 50000 * 0.25));
+  // Contrôles
+  assert.ok(Tarifs.normaliser({ reductionSemaine: 95 }).erreurs.length);
+  assert.ok(Tarifs.normaliser({ saisons: [{ nom: 'X', debut: '2030-02-05', fin: '2030-02-01', prix: 1 }] }).erreurs.length);
+  assert.equal(Tarifs.devis(r, '2030-03-05', '2030-03-01'), null);
+
+  // Par l'API : réglage par le partenaire, devis public, réservation au même prix
+  const headersAdmin = await connexionAdmin();
+  const modele = await db.collection('residences').findOne({ id: 2 }, { projection: { _id: 0 } });
+  await db.collection('residences').insertOne({ ...modele, id: 9102, reference: 'TARIF-1', prix: 40000, entrepriseId: 'babi', statutVerification: 'verifiee', actif: true, disponibilite: { ...modele.disponibilite, statut: 'disponible', sejourMin: 1, sejourMax: 60 } });
+  const refus = await api('/api/admin/residences/9102', { method: 'PUT', headers: headersAdmin, body: { tarifs: { reductionSemaine: 200 } } });
+  assert.equal(refus.status, 400);
+  const debutSaison = jourDansNJours(400);
+  const finSaison = jourDansNJours(401);
+  const maj = await api('/api/admin/residences/9102', { method: 'PUT', headers: headersAdmin, body: { tarifs: { reductionSemaine: 10, reductionMois: 20, saisons: [{ nom: 'Haute saison', debut: debutSaison, fin: finSaison, prix: 60000 }] } } });
+  assert.equal(maj.status, 200, JSON.stringify(maj.body));
+  const publique = (await api('/api/residences/9102')).body.data;
+  assert.equal(publique.tarifs.reductionSemaine, 10);
+  const arrivee = jourDansNJours(399);
+  const depart = jourDansNJours(407); // 8 nuits : 2 en haute saison, réduction semaine
+  const devis = (await api(`/api/residences/9102/devis?arrivee=${arrivee}&depart=${depart}`)).body.data;
+  assert.equal(devis.sousTotal, 6 * 40000 + 2 * 60000);
+  assert.equal(devis.total, devis.sousTotal - Math.round(devis.sousTotal * 0.1));
+  assert.equal((await api('/api/residences/9102/devis?arrivee=x&depart=y')).status, 400);
+  const resa = await api('/api/reservations', { method: 'POST', body: nouvelleReservation({ residenceId: 9102, email: 'tarifs@example.com', dateArrivee: arrivee, dateDepart: depart, nombrePersonnes: 1 }) });
+  assert.equal(resa.status, 201, JSON.stringify(resa.body));
+  assert.equal(resa.body.data.prixTotal, devis.total);
+  const enBase = await db.collection('reservations').findOne({ id: resa.body.data.id });
+  assert.equal(enBase.tarification.reduction.pourcentage, 10);
+  // Une autre modification de la fiche garde les tarifs
+  await api('/api/admin/residences/9102', { method: 'PUT', headers: headersAdmin, body: { description: 'Description modifiée pour le test des tarifs.' } });
+  assert.equal((await db.collection('residences').findOne({ id: 9102 })).tarifs.saisons.length, 1);
+  await db.collection('reservations').deleteMany({ residenceId: 9102 });
+  await db.collection('residences').deleteOne({ id: 9102 });
+});

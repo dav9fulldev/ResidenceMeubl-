@@ -1,6 +1,8 @@
 /**
  * Modèle de données pour une résidence
  */
+const Tarifs = require('../services/Tarifs');
+
 const STATUTS = ['disponible', 'occupé', 'réservé', 'maintenance'];
 
 class Residence {
@@ -31,6 +33,10 @@ class Residence {
       sejourMax: 30,
       ...(data.disponibilite || {}),
     };
+    // Saisons et réductions longs séjours (voir services/Tarifs.js)
+    const { tarifs, erreurs } = Tarifs.normaliser(data.tarifs);
+    this.tarifs = tarifs;
+    Object.defineProperty(this, 'erreursTarifs', { value: erreurs, enumerable: false });
     this.actif = data.actif !== false; // Par défaut actif
     // Vérification par la plateforme (voir VerificationService) : seule « verifiee » est publiée
     this.statutVerification = data.statutVerification || 'brouillon';
@@ -53,6 +59,7 @@ class Residence {
     const { sejourMin, sejourMax } = this.disponibilite;
     if (!Number.isInteger(sejourMin) || sejourMin < 1) erreurs.push('Séjour minimum : au moins 1 nuit');
     if (!Number.isInteger(sejourMax) || sejourMax < sejourMin) erreurs.push('Séjour maximum : au moins égal au minimum');
+    erreurs.push(...this.erreursTarifs);
 
     return { valide: erreurs.length === 0, erreurs };
   }
@@ -81,6 +88,7 @@ class Residence {
       photos: this.photos,
       equipements: this.equipements,
       disponibilite: this.disponibilite,
+      tarifs: this.tarifs,
       actif: this.actif,
       statutVerification: this.statutVerification,
     };

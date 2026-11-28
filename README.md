@@ -98,6 +98,11 @@ Les statuts « Réservé » / « Occupé » des résidences se calculent automat
 - Changer les conditions : modifier `client/src/pages/Legal.js` et, si le changement est important, la date de version dans ce fichier **et** dans `backend/services/Conditions.js`.
 - Les textes sont une base de travail : à faire relire par un juriste avant l'ouverture au public.
 
+### Tarifs : saisons et longs séjours
+- Dans **Calendrier**, en ouvrant une résidence : réduction en % dès 7 nuits et dès 28 nuits (la seconde remplace la première), et jusqu'à 12 saisons (prix par nuit sur une période, éventuellement « chaque année », y compris à cheval sur le 31 décembre).
+- Le prix d'un séjour est calculé par l'API (`backend/services/Tarifs.js`, `GET /api/residences/:id/devis`) : la fiche résidence et la page de réservation affichent ce devis, la réservation enregistre le même montant et son détail (`reservations.tarification`).
+- Liens « Courte durée », « Longue durée », « Résidences de standing » du pied de page : `/residences?sejour=court|long|standing` (standing = le quart le plus cher du catalogue).
+
 ### Synchronisation des calendriers (Airbnb, Booking…)
 - Dans **Calendrier**, en ouvrant une résidence : « Synchroniser avec Airbnb, Booking… ».
 - **Export** : un lien secret `…/api/calendrier/<jeton>.ics` par résidence, à coller dans Airbnb ou Booking ; leurs calendriers bloquent alors les séjours BABI (confirmés et demandes en cours). Aucune donnée personnelle dans le fichier. Le lien peut être remplacé (l'ancien cesse de fonctionner).

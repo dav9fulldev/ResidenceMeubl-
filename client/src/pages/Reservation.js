@@ -6,6 +6,7 @@ import {
 } from 'react-icons/fa';
 import { useResidences } from '../context/ResidencesContext';
 import useEtablissement from '../hooks/useEtablissement';
+import useDevis from '../hooks/useDevis';
 import { API_ENDPOINTS, apiRequest, getClientToken, setClientToken } from '../config/api';
 import './Reservation.css';
 import useSeo from '../hooks/useSeo';
@@ -138,7 +139,9 @@ const Reservation = () => {
   const nuits = arrivee && depart && depart > arrivee
     ? Math.round((Date.parse(`${depart}T00:00:00Z`) - Date.parse(`${arrivee}T00:00:00Z`)) / 86400000)
     : 0;
-  const total = residence && nuits > 0 ? nuits * Number(residence.price) : 0;
+  // Prix exact du séjour (saisons, réductions) calculé par l'API ; estimation au prix de base en attendant
+  const devis = useDevis(residence?.id, arrivee, depart);
+  const total = devis?.total ?? (residence && nuits > 0 ? nuits * Number(residence.price) : 0);
   const pctAcompte = Number(regles?.pourcentage) || 30;
   const acompte = Math.ceil(total * pctAcompte / 100);
   const minStay = residence?.availability?.minStay || 1;
@@ -412,7 +415,10 @@ const Reservation = () => {
                 <div className="resa-recap-prix" aria-live="polite">
                   {nuits > 0 ? (
                     <>
-                      <p><span>{fcfa(residence.price)} × {nuits} nuit{nuits > 1 ? 's' : ''}</span><span>{fcfa(total)}</span></p>
+                      {devis ? devis.lignes.map(l => (
+                        <p key={`${l.libelle}-${l.prix}`}><span>{l.libelle !== 'Tarif normal' ? `${l.libelle} : ` : ''}{fcfa(l.prix)} × {l.nuits} nuit{l.nuits > 1 ? 's' : ''}</span><span>{fcfa(l.montant)}</span></p>
+                      )) : <p><span>{fcfa(residence.price)} × {nuits} nuit{nuits > 1 ? 's' : ''}</span><span>{fcfa(total)}</span></p>}
+                      {devis?.reduction && <p className="reduction"><span>{devis.reduction.libelle}</span><span>−{fcfa(devis.reduction.montant)}</span></p>}
                       <p className="total"><span>Total du séjour</span><span>{fcfa(total)}</span></p>
                       <p className="acompte"><span>Acompte ({pctAcompte} %), après confirmation</span><span>{fcfa(acompte)}</span></p>
                       <p className="maintenant"><span>À payer maintenant</span><span>0 FCFA</span></p>

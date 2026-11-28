@@ -30,6 +30,8 @@ const versDocument = (reservation) => ({
   dateCreation: reservation.dateCreation,
   notes: reservation.notes,
   prixTotal: reservation.prixTotal,
+  // Détail du prix au moment de la réservation (saisons, réduction)
+  tarification: reservation.tarification || null,
   conditions: reservation.conditions || null,
   demandeAnnulation: null,
   acompte: null,
@@ -110,6 +112,9 @@ class ReservationService {
         throw new Error(`La durée du séjour doit être comprise entre ${sejourMin} et ${sejourMax} nuits`);
       }
 
+      // Prix du séjour : saisons et réductions longs séjours (voir services/Tarifs.js)
+      const devis = require('./Tarifs').devis(residence, dateArrivee, dateDepart);
+      if (!devis) throw new Error('Dates de séjour invalides');
       const reservation = new Reservation({
         ...dataReservation,
         residenceInfo: {
@@ -121,7 +126,8 @@ class ReservationService {
           quartier: residence.quartier,
           photos: residence.photos
         },
-        prixTotal: residence.prix * nuits
+        prixTotal: devis.total,
+        tarification: devis,
       });
 
       reservation.entrepriseId = residence.entrepriseId || Tenant.PRINCIPALE;

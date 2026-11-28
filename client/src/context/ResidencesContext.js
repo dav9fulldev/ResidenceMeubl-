@@ -250,6 +250,12 @@ export const ResidencesProvider = ({ children }) => {
     replaceResidence(response.data);
   }, [adminRequest]);
 
+  // Saisons et réductions longs séjours
+  const updateRates = useCallback(async (residenceId, tarifs) => {
+    const response = await adminRequest(API_ENDPOINTS.admin.residence(residenceId), { method: 'PUT', body: { tarifs } });
+    replaceResidence(response.data);
+  }, [adminRequest]);
+
   const deleteResidence = useCallback(async (residenceId) => {
     await adminRequest(API_ENDPOINTS.admin.residence(residenceId), { method: 'DELETE' });
     setResidences(prev => prev.filter(r => r.id !== residenceId));
@@ -353,6 +359,7 @@ export const ResidencesProvider = ({ children }) => {
     updateReservationStatus,
     decideCancellation,
     updateStayLimits,
+    updateRates,
     markRefunded,
     retryRefund,
     markBalancePaid,
@@ -369,7 +376,7 @@ export const ResidencesProvider = ({ children }) => {
   }), [
     residences, loading, offline, isAdmin, loadResidences, getResidenceById, searchResidences,
     createReservation, smartSearch, getSimilarResidences, loginAdmin, connectWithToken, logoutAdmin, adminRequest, setEspaceAdmin, updateResidenceStatus, addResidence, addResidencePhoto, removeResidencePhoto,
-    updateResidence, deleteResidence, getReservations, updateReservationStatus, decideCancellation, updateStayLimits, markRefunded, retryRefund, markBalancePaid, markBalanceRefunded, getStats, getSettings, updateSettings, getEstablishment, updateEstablishment, getPaymentConfig, getPaymentMethods, setPaymentMethodActive, downloadReservationsCsv,
+    updateResidence, deleteResidence, getReservations, updateReservationStatus, decideCancellation, updateStayLimits, updateRates, markRefunded, retryRefund, markBalancePaid, markBalanceRefunded, getStats, getSettings, updateSettings, getEstablishment, updateEstablishment, getPaymentConfig, getPaymentMethods, setPaymentMethodActive, downloadReservationsCsv,
   ]);
 
   return (

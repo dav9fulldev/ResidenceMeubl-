@@ -4,6 +4,7 @@ import { FaChevronLeft, FaChevronRight, FaTimes, FaTools, FaCheck, FaBan } from 
 import { useResidences } from '../context/ResidencesContext';
 import { API_ENDPOINTS } from '../config/api';
 import CalendriersSynchro from '../components/admin/CalendriersSynchro';
+import TarifsResidence from '../components/admin/TarifsResidence';
 import useAdminReservations from '../hooks/useAdminReservations';
 import './AdminCalendarPage.css';
 
@@ -232,6 +233,8 @@ const AdminCalendarPage = () => {
             </form>
 
             {message && <p className="cal-message" role="status">{message}</p>}
+
+            <TarifsResidence residence={residence} />
 
             <CalendriersSynchro residenceId={residence.id} onChange={chargerExternes} />
           </aside>

@@ -31,6 +31,8 @@ const Residences = () => {
   const depart = params.get('depart') || '';
   const personnes = Number(params.get('personnes')) || 0;
   const quartier = params.get('quartier') || '';
+  // Type de séjour (liens du pied de page) : court, long, standing
+  const sejour = ['court', 'long', 'standing'].includes(params.get('sejour')) ? params.get('sejour') : '';
   const [libres, setLibres] = useState(null); // ids libres sur les dates (null = pas de dates)
   const [verifDates, setVerifDates] = useState(false);
 
@@ -46,9 +48,19 @@ const Residences = () => {
     return () => { actif = false; };
   }, [arrivee, depart]);
 
+  // Standing : le quart des résidences les plus chères du catalogue (aucun seuil écrit en dur)
+  const prixTries = residences.map(r => Number(r.price)).filter(Boolean).sort((a, b) => a - b);
+  const seuilStanding = prixTries.length ? prixTries[Math.floor(prixTries.length * 0.75)] : Infinity;
+  const SEJOURS = {
+    court: { libelle: 'Courte durée (dès 1 à 3 nuits)', ok: (r) => (r.availability?.minStay || 1) <= 3 },
+    long: { libelle: 'Longue durée (un mois et plus)', ok: (r) => (r.availability?.maxStay || 30) >= 28 },
+    standing: { libelle: 'Résidences de standing', ok: (r) => Number(r.price) >= seuilStanding },
+  };
+  const criteresSejour = (r) => !sejour || SEJOURS[sejour].ok(r);
   const criteres = (r) => (!libres || libres.has(Number(r.id)))
     && (!personnes || Number(r.maxGuests) >= personnes)
-    && (!quartier || r.neighborhood === quartier);
+    && (!quartier || r.neighborhood === quartier)
+    && criteresSejour(r);
   const effacerCriteres = () => setParams({}, { replace: true });
   const dateLisible = (d) => new Date(`${d}T00:00:00`).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long' });
   const requete = new URLSearchParams(Object.entries({ arrivee, depart, personnes: personnes || '' }).filter(([, v]) => v)).toString();
@@ -214,13 +226,14 @@ const Residences = () => {
         </div>
         )}
 
-        {(arrivee || personnes || quartier) && (
+        {(arrivee || personnes || quartier || sejour) && (
           <div className="criteres-actifs" role="status">
             <FaCalendarAlt aria-hidden="true" />
             <p>
               {arrivee && depart ? <>Libres du <b>{dateLisible(arrivee)}</b> au <b>{dateLisible(depart)}</b></> : 'Toutes dates'}
               {personnes ? <> · <b>{personnes} personne{personnes > 1 ? 's' : ''}</b></> : null}
               {quartier ? <> · <b>{quartier}</b></> : null}
+              {sejour ? <> · <b>{SEJOURS[sejour].libelle}</b></> : null}
               {verifDates ? ' · vérification…' : ` · ${affichees.length} résultat${affichees.length > 1 ? 's' : ''}`}
             </p>
             <button type="button" className="criteres-effacer" onClick={effacerCriteres}><FaTimes aria-hidden="true" /> Effacer</button>

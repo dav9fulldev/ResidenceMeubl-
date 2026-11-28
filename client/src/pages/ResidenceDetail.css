@@ -608,3 +608,10 @@
 .residence-detail-page .rd-partenaire-note svg { color: var(--gold); }
 .residence-detail-page .rc-recommande { display: inline-flex; padding: 3px 10px; border-radius: 999px; background: var(--gold-soft); color: var(--text); font-size: 0.75rem; font-weight: 700; }
 .residence-detail-page .rd-sponsorise { display: inline-flex; padding: 3px 10px; border-radius: 999px; border: 1px solid var(--border); color: var(--text-muted); font-size: 0.75rem; font-weight: 600; }
+
+/* Réductions longs séjours et tarifs de saison */
+.residence-detail-page .rd-reduction { margin: -4px 0 8px; font-size: 0.85rem; font-weight: 600; color: #15803d; }
+:root[data-theme="dark"] .residence-detail-page .rd-reduction { color: #86efac; }
+.residence-detail-page .rd-total s { color: var(--text-muted); }
+.residence-detail-page .rd-remises { list-style: none; display: flex; flex-wrap: wrap; gap: 6px; margin: 4px 0 10px; padding: 0; }
+.residence-detail-page .rd-remises li { font-size: 0.78rem; font-weight: 600; padding: 4px 10px; border-radius: 999px; background: var(--gold-soft); color: var(--gold-ink); }

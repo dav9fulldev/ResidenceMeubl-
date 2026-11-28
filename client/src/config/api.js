@@ -18,6 +18,8 @@ export const API_ENDPOINTS = {
     report: (id) => `${API_BASE_URL}/residences/${id}/signalement`,
     reviews: (id) => `${API_BASE_URL}/residences/${id}/avis`,
     stats: `${API_BASE_URL}/residences/statistiques`,
+    // Prix d'un séjour (saisons, réductions longs séjours)
+    quote: (id, arrivee, depart) => `${API_BASE_URL}/residences/${encodeURIComponent(id)}/devis?arrivee=${arrivee}&depart=${depart}`,
   },
   reservations: {
     create: `${API_BASE_URL}/reservations`,
