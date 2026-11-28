@@ -124,6 +124,9 @@ const MessageService = {
       { upsert: true }
     );
 
+    // Notification immédiate sur les appareils du partenaire
+    if (auteur === 'voyageur') require('./PushService').pourReservation(r, 'message', texte.length > 100 ? `${texte.slice(0, 100)}…` : texte);
+
     // Email à l'autre partie : une fois par période (réservé une seule fois, même avec plusieurs serveurs)
     const destinataire = autre(auteur);
     const limite = new Date(maintenant.getTime() - DELAI_NOTIF_MIN * 60000);

@@ -18,6 +18,8 @@ export const API_ENDPOINTS = {
     report: (id) => `${API_BASE_URL}/residences/${id}/signalement`,
     reviews: (id) => `${API_BASE_URL}/residences/${id}/avis`,
     stats: `${API_BASE_URL}/residences/statistiques`,
+    // Prix d'un séjour (saisons, réductions longs séjours)
+    quote: (id, arrivee, depart) => `${API_BASE_URL}/residences/${encodeURIComponent(id)}/devis?arrivee=${arrivee}&depart=${depart}`,
   },
   reservations: {
     create: `${API_BASE_URL}/reservations`,
@@ -44,6 +46,9 @@ export const API_ENDPOINTS = {
     review: (id) => `${API_BASE_URL}/client/reservations/${encodeURIComponent(id)}/avis`,
     // Messagerie avec le partenaire
     messages: (id) => `${API_BASE_URL}/client/reservations/${encodeURIComponent(id)}/messages`,
+    // Facture / reçu du séjour, coordonnées de facturation (entreprise)
+    invoice: (id) => `${API_BASE_URL}/client/reservations/${encodeURIComponent(id)}/facture`,
+    billing: (id) => `${API_BASE_URL}/client/reservations/${encodeURIComponent(id)}/facturation`,
   },
   companies: {
     signup: `${API_BASE_URL}/entreprises/inscription`,
@@ -69,9 +74,15 @@ export const API_ENDPOINTS = {
     // Partenaire : son équipe (plusieurs comptes par entreprise)
     team: (chemin = '') => `${API_BASE_URL}/admin/equipe${chemin}`,
     // Messagerie avec les voyageurs
+    // Calendriers synchronisés (iCal : Airbnb, Booking…)
+    calendars: (id, chemin = '') => `${API_BASE_URL}/admin/residences/${encodeURIComponent(id)}/calendriers${chemin}`,
+    blockedDates: (debut, fin) => `${API_BASE_URL}/admin/indisponibilites?debut=${debut}&fin=${fin}`,
     conversations: `${API_BASE_URL}/admin/messages`,
     unreadMessages: `${API_BASE_URL}/admin/messages/non-lus`,
     messages: (id) => `${API_BASE_URL}/admin/reservations/${encodeURIComponent(id)}/messages`,
+    invoice: (id) => `${API_BASE_URL}/admin/reservations/${encodeURIComponent(id)}/facture`,
+    // Notifications sur l'appareil (Web Push)
+    notifications: (chemin = '') => `${API_BASE_URL}/admin/notifications${chemin}`,
     // Partenaire : ses clients (voyageurs qui ont réservé ses résidences)
     partnerClients: `${API_BASE_URL}/admin/clients`,
     users: (q = '') => `${API_BASE_URL}/admin/plateforme/utilisateurs${q ? `?q=${encodeURIComponent(q)}` : ''}`,

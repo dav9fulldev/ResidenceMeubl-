@@ -98,6 +98,29 @@ Les statuts « Réservé » / « Occupé » des résidences se calculent automat
 - Changer les conditions : modifier `client/src/pages/Legal.js` et, si le changement est important, la date de version dans ce fichier **et** dans `backend/services/Conditions.js`.
 - Les textes sont une base de travail : à faire relire par un juriste avant l'ouverture au public.
 
+### Tarifs : saisons et longs séjours
+- Dans **Calendrier**, en ouvrant une résidence : réduction en % dès 7 nuits et dès 28 nuits (la seconde remplace la première), et jusqu'à 12 saisons (prix par nuit sur une période, éventuellement « chaque année », y compris à cheval sur le 31 décembre).
+- Le prix d'un séjour est calculé par l'API (`backend/services/Tarifs.js`, `GET /api/residences/:id/devis`) : la fiche résidence et la page de réservation affichent ce devis, la réservation enregistre le même montant et son détail (`reservations.tarification`).
+- Liens « Courte durée », « Longue durée », « Résidences de standing » du pied de page : `/residences?sejour=court|long|standing` (standing = le quart le plus cher du catalogue).
+
+### Notifications sur le téléphone du partenaire
+- Paramètres → **Notifications** → « Activer les notifications » : nouvelle demande de réservation, message d'un voyageur, acompte reçu, demande d'annulation, sur chaque appareil activé (en plus des emails). Toucher la notification ouvre la bonne page.
+- Web Push (`web-push`, `backend/services/PushService.js`, service worker `client/public/admin/sw.js`). Clés VAPID : `VAPID_PUBLIC_KEY` / `VAPID_PRIVATE_KEY` (et `VAPID_SUBJECT`, ex. `mailto:contact@…`) si définies, sinon générées une fois et gardées en base.
+- iPhone : l'application doit être installée sur l'écran d'accueil (iOS 16.4 ou plus récent). Abonnements expirés supprimés automatiquement.
+
+### Facture et reçu de séjour
+- Dès le premier paiement (acompte), le voyageur ouvre son document depuis « Mes réservations » et le partenaire depuis la réservation (« Facture / reçu ») ; bouton « Imprimer ou enregistrer en PDF ».
+- Émis par l'entreprise qui propose la résidence : **Facture** si elle a renseigné sa raison sociale et son n° de compte contribuable (Paramètres → Informations légales, ouvert aux partenaires), sinon **Reçu de paiement**.
+- Numéro chronologique par entreprise et par année (`BR-AAAA-00001`), attribué à la première émission puis figé ; le voyageur peut d'abord indiquer l'entreprise à facturer (mission, ONG…).
+- Détail : nuits par tarif, réduction, paiements (acompte, solde, moyen, référence), remboursements, reste à régler, statut (acquittée, partiellement réglée, séjour annulé). `backend/services/FactureService.js`.
+
+### Synchronisation des calendriers (Airbnb, Booking…)
+- Dans **Calendrier**, en ouvrant une résidence : « Synchroniser avec Airbnb, Booking… ».
+- **Export** : un lien secret `…/api/calendrier/<jeton>.ics` par résidence, à coller dans Airbnb ou Booking ; leurs calendriers bloquent alors les séjours BABI (confirmés et demandes en cours). Aucune donnée personnelle dans le fichier. Le lien peut être remplacé (l'ancien cesse de fonctionner).
+- **Import** : jusqu'à 5 liens iCal par résidence ; les nuits réservées ailleurs deviennent indisponibles sur BABI (réservation refusée, résidence absente de la recherche par dates) et apparaissent hachurées dans le calendrier. Relus chaque heure, ou à la demande ; une double réservation déjà existante est signalée.
+- Sécurité : liens https uniquement, adresses internes refusées (y compris après redirection), 10 s et 2 Mo au maximum.
+- Collections `calendriers_externes`, `indisponibilites`, `calendrier_exports`.
+
 ### Messagerie voyageur ↔ partenaire
 - Une conversation par réservation, de la demande jusqu'à 30 jours après le départ. Le voyageur écrit depuis « Mes réservations » (« Écrire au partenaire »), le partenaire depuis **Messages** dans son espace (ou le bouton « Message » d'une réservation).
 - Pastilles de messages non lus (menu du partenaire, carte de la réservation du voyageur), accusé de lecture, rafraîchissement automatique.

@@ -2,9 +2,11 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom';
 import {
   FaCheck, FaTimes, FaSyncAlt, FaSearch, FaArrowLeft, FaEnvelope, FaPhone, FaChevronRight,
-  FaUndo, FaExclamationTriangle, FaComments,
+  FaUndo, FaExclamationTriangle, FaComments, FaFileInvoice,
 } from 'react-icons/fa';
 import { useResidences } from '../context/ResidencesContext';
+import DocumentSejour from './DocumentSejour';
+import { API_ENDPOINTS } from '../config/api';
 import './AdminReservations.css';
 
 const STATUTS = { en_attente: 'En attente', confirmee: 'Confirmée', annulee: 'Annulée' };
@@ -40,7 +42,9 @@ const ONGLETS = [
  * Réservations : tableau filtrable + panneau de détail avec les actions possibles selon le statut.
  */
 const AdminReservations = () => {
-  const { getReservations, updateReservationStatus, decideCancellation, markRefunded, retryRefund, markBalancePaid, markBalanceRefunded, reloadResidences, residences } = useResidences();
+  const { getReservations, updateReservationStatus, decideCancellation, markRefunded, retryRefund, markBalancePaid, markBalanceRefunded, reloadResidences, residences, adminRequest } = useResidences();
+  // Facture / reçu du séjour sélectionné
+  const [facture, setFacture] = useState(null);
   const [saisieSolde, setSaisieSolde] = useState(null); // { moyen, reference } pendant l'enregistrement d'un solde sur place
   const [params, setParams] = useSearchParams();
   const [reservations, setReservations] = useState([]);
@@ -192,6 +196,13 @@ const AdminReservations = () => {
     .filter(r => !q || `${r.client.prenom} ${r.client.nom} ${r.client.email} ${r.client.telephone} ${r.residence?.nom} ${r.id}`.toLowerCase().includes(q));
   const compte = (f) => reservations.filter(filtres[f]).length;
   const selection = reservations.find(r => r.id === selectionId) || null;
+  const ouvrirFacture = async () => {
+    try {
+      setFacture((await adminRequest(API_ENDPOINTS.admin.invoice(selection.id))).data);
+    } catch (e) {
+      window.alert(e.message);
+    }
+  };
 
   return (
     <div className={`adm-maitre-detail resa-admin ${selection ? 'avec-detail' : ''}`}>
@@ -306,6 +317,9 @@ const AdminReservations = () => {
 
           <div className="resa-contact">
             <Link className="adm-btn principal" to={`/admin/messages?reservation=${encodeURIComponent(selection.id)}`}><FaComments /> Message</Link>
+            {(selection.acompte?.paye || selection.solde?.paye) && (
+              <button type="button" className="adm-btn" onClick={ouvrirFacture}><FaFileInvoice /> Facture / reçu</button>
+            )}
             <a className="adm-btn" href={`mailto:${selection.client.email}`}><FaEnvelope /> {selection.client.email}</a>
             <a className="adm-btn" href={`tel:${selection.client.telephone}`}><FaPhone /> {selection.client.telephone}</a>
           </div>
@@ -454,6 +468,7 @@ const AdminReservations = () => {
           </div>
         </aside>
       )}
+      {facture && <DocumentSejour doc={facture} onFermer={() => setFacture(null)} />}
     </div>
   );
 };

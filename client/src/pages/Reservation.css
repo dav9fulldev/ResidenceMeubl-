@@ -227,6 +227,8 @@
 .reservation-page .resa-recap-prix p { margin: 0; display: flex; justify-content: space-between; gap: 12px; padding: 4px 0; font-size: 0.9rem; color: var(--text-muted); }
 .reservation-page .resa-recap-prix .total { color: var(--text); font-weight: 700; font-size: 1.05rem; padding-top: 10px; margin-top: 6px; border-top: 1px dashed var(--border); }
 .reservation-page .resa-recap-prix .acompte { color: var(--gold-ink); font-weight: 600; }
+.reservation-page .resa-recap-prix .reduction { color: #15803d; font-weight: 600; }
+:root[data-theme="dark"] .reservation-page .resa-recap-prix .reduction { color: #86efac; }
 
 .reservation-page .resa-recap-prix .maintenant {
   margin-top: 10px;

@@ -3153,3 +3153,259 @@ test('messagerie : voyageur ↔ partenaire par réservation, non lus, emails lim
   assert.equal((await api(url, { method: 'POST', headers: headersClient, body: { texte: 'Merci !' } })).status, 409);
   assert.equal((await api(url, { headers: headersClient })).body.data.ouverte, false);
 });
+
+test('calendriers iCal : import Airbnb/Booking (dates bloquées, conflits), export sans données personnelles, liens internes refusés', async (t) => {
+  const Calendrier = require('../services/CalendrierService');
+  const headersAdmin = await connexionAdmin();
+  // Résidence de la plateforme (les résidences d'exemple ont pu être confiées à une autre entreprise plus haut)
+  const modele = await db.collection('residences').findOne({ id: 2 }, { projection: { _id: 0 } });
+  await db.collection('residences').insertOne({ ...modele, id: 9101, reference: 'ICAL-1', entrepriseId: 'babi', statutVerification: 'verifiee', actif: true, disponibilite: { ...modele.disponibilite, statut: 'disponible', sejourMin: 1, sejourMax: 60 } });
+  const base = '/api/admin/residences/9101/calendriers';
+
+  // Lecture du format iCal (lignes repliées, dates seules ou avec heure, DTEND absent)
+  const lus = Calendrier.lireIcal('BEGIN:VCALENDAR\r\nBEGIN:VEVENT\r\nDTSTART;VALUE=DATE:20300110\r\nDTEND;VALUE=DATE:20300114\r\nSUMMARY:Reserv\r\n ed\r\nEND:VEVENT\r\nBEGIN:VEVENT\r\nDTSTART:20300201T140000Z\r\nEND:VEVENT\r\nEND:VCALENDAR');
+  assert.deepEqual(lus.map(e => [e.debut, e.fin, e.resume]), [['2030-01-10', '2030-01-14', 'Reserved'], ['2030-02-01', '2030-02-02', '']]);
+  assert.throws(() => Calendrier.lireIcal('<html>'), /iCal/);
+
+  // Liens refusés : http, adresses internes
+  assert.equal((await api(base, { method: 'POST', headers: headersAdmin, body: { url: 'http://exemple.com/cal.ics' } })).status, 400);
+  for (const url of ['https://127.0.0.1/cal.ics', 'https://10.0.0.5/x', 'https://[::1]/x', 'https://169.254.169.254/latest', 'https://192.168.1.1/x']) {
+    const r = await api(base, { method: 'POST', headers: headersAdmin, body: { url } });
+    assert.equal(r.status, 400, url);
+    assert.match(r.body.message, /pas autorisé/);
+  }
+  assert.ok(Calendrier.adresseInterne('::ffff:127.0.0.1'));
+  // Contrôle à la connexion (protège même si le nom change de réponse après la vérification)
+  await assert.rejects(Calendrier._requete(new URL('https://localhost:9/cal.ics')), /pas autorisé/);
+  assert.ok(!Calendrier.adresseInterne('52.95.110.1'));
+
+  // Import (téléchargement simulé ; l'adresse publique est vérifiée normalement)
+  const debut = jourDansNJours(300);
+  const fin = jourDansNJours(304);
+  const ics = `BEGIN:VCALENDAR\nBEGIN:VEVENT\nDTSTART;VALUE=DATE:${debut.replace(/-/g, '')}\nDTEND;VALUE=DATE:${fin.replace(/-/g, '')}\nSUMMARY:Airbnb (Not available)\nEND:VEVENT\nEND:VCALENDAR`;
+  t.mock.method(Calendrier, 'verifierUrl', async (u) => new URL(u));
+  t.mock.method(Calendrier, 'telecharger', async () => ics);
+  const ajout = await api(base, { method: 'POST', headers: headersAdmin, body: { nom: 'Airbnb', url: 'https://www.airbnb.com/calendar/ical/123.ics?s=abc' } });
+  assert.equal(ajout.status, 201, JSON.stringify(ajout.body));
+  assert.equal(ajout.body.data.calendrier.evenements, 1);
+  assert.equal(ajout.body.data.calendrier.erreur, null);
+  assert.deepEqual(ajout.body.data.indisponibilites.map(p => [p.debut, p.fin]), [[debut, fin]]);
+  assert.equal((await api(base, { method: 'POST', headers: headersAdmin, body: { url: 'https://www.airbnb.com/calendar/ical/123.ics?s=abc' } })).status, 409);
+
+  // Dates prises ailleurs : réservation refusée, résidence absente des disponibles
+  const refus = await api('/api/reservations', { method: 'POST', body: nouvelleReservation({ residenceId: 9101, dateArrivee: jourDansNJours(302), dateDepart: jourDansNJours(306), nombrePersonnes: 1 }) });
+  assert.equal(refus.status, 400);
+  assert.match(refus.body.message, /pas disponible/);
+  const libres = await api(`/api/residences/disponibles?arrivee=${jourDansNJours(301)}&depart=${jourDansNJours(303)}`);
+  assert.ok(!JSON.stringify(libres.body).includes('"id":9101'));
+  const ok = await api('/api/reservations', { method: 'POST', body: nouvelleReservation({ residenceId: 9101, email: 'ical@example.com', dateArrivee: fin, dateDepart: jourDansNJours(306), nombrePersonnes: 1 }) });
+  assert.equal(ok.status, 201, 'le jour du départ Airbnb est libre');
+
+  // Calendrier du back-office
+  const periodes = await api(`/api/admin/indisponibilites?debut=${jourDansNJours(290)}&fin=${jourDansNJours(320)}`, { headers: headersAdmin });
+  assert.deepEqual(periodes.body.data.find(p => p.residenceId === 9101), { residenceId: 9101, debut, fin, source: 'Airbnb' });
+
+  // Conflit : un séjour BABI chevauche des nuits réservées ailleurs (ajoutées après coup)
+  const cid = ajout.body.data.calendrier.id;
+  t.mock.method(Calendrier, 'telecharger', async () => ics.replace(fin.replace(/-/g, ''), jourDansNJours(305).replace(/-/g, '')));
+  const sync = await api(`${base}/${cid}/synchroniser`, { method: 'POST', headers: headersAdmin });
+  assert.equal(sync.body.data.calendriers[0].conflits[0].reservationId, ok.body.data.id);
+
+  // Erreur de lecture : notée, dernières dates gardées
+  t.mock.method(Calendrier, 'telecharger', async () => 'pas un calendrier');
+  const enErreur = (await api(`${base}/${cid}/synchroniser`, { method: 'POST', headers: headersAdmin })).body.data;
+  assert.match(enErreur.calendriers[0].erreur, /iCal/);
+  assert.equal(enErreur.indisponibilites.length, 1);
+
+  // Export : séjours BABI seulement, sans nom ni email ; lien changeable
+  const exportUrl = (await api(base, { headers: headersAdmin })).body.data.exportUrl;
+  const chemin = new URL(exportUrl).pathname;
+  const fichier = await fetch(`${baseUrl}${chemin}`);
+  assert.equal(fichier.status, 200);
+  assert.match(fichier.headers.get('content-type'), /text\/calendar/);
+  const contenu = await fichier.text();
+  assert.match(contenu, new RegExp(`DTSTART;VALUE=DATE:${fin.replace(/-/g, '')}`));
+  assert.match(contenu, /Demande en cours \(BABI RESIDENCE\)/);
+  assert.ok(!contenu.includes('ical@example.com') && !contenu.includes('Kouassi') && !contenu.includes('Airbnb'), 'ni données personnelles ni dates importées');
+  await api(`${base}/lien`, { method: 'POST', headers: headersAdmin });
+  assert.equal((await fetch(`${baseUrl}${chemin}`)).status, 404, 'ancien lien désactivé');
+
+  // Une fiche modifiée garde son lien d'export
+  const nouveauLien = new URL((await api(base, { headers: headersAdmin })).body.data.exportUrl).pathname;
+  await api('/api/admin/residences/9101', { method: 'PUT', headers: headersAdmin, body: { description: 'Nouvelle description de la résidence de test pour iCal.' } });
+  assert.equal(new URL((await api(base, { headers: headersAdmin })).body.data.exportUrl).pathname, nouveauLien);
+
+  // Suppression : les dates se libèrent
+  await api(`${base}/${cid}`, { method: 'DELETE', headers: headersAdmin });
+  assert.equal(await db.collection('indisponibilites').countDocuments({ residenceId: 9101 }), 0);
+  await db.collection('reservations').deleteMany({ residenceId: 9101 });
+  await db.collection('residences').deleteOne({ id: 9101 });
+});
+
+test('tarifs : saisons (y compris chaque année), réductions semaine/mois, devis public = prix de la réservation', async () => {
+  const Tarifs = require('../services/Tarifs');
+  const r = { prix: 50000, tarifs: { reductionSemaine: 10, reductionMois: 25, saisons: [
+    { nom: 'Fêtes', debut: '2029-12-20', fin: '2030-01-05', prix: 80000, annuel: true },
+    { nom: 'CAN', debut: '2030-02-01', fin: '2030-02-03', prix: 70000 },
+  ] } };
+  // 2 nuits normales
+  assert.deepEqual(Tarifs.devis(r, '2030-03-01', '2030-03-03'), { nuits: 2, lignes: [{ libelle: 'Tarif normal', prix: 50000, nuits: 2, montant: 100000 }], sousTotal: 100000, reduction: null, total: 100000 });
+  // À cheval sur une saison : 31/01 normal, 01-03/02 CAN, 04/02 normal (départ le 05)
+  const d = Tarifs.devis(r, '2030-01-31', '2030-02-05');
+  assert.equal(d.sousTotal, 2 * 50000 + 3 * 70000);
+  // Saison annuelle d'une autre année, à cheval sur le 31 décembre
+  assert.equal(Tarifs.devis(r, '2031-12-30', '2032-01-02').total, 3 * 80000);
+  // Semaine : −10 % ; mois : −25 % (remplace la semaine)
+  assert.equal(Tarifs.devis(r, '2030-03-01', '2030-03-08').total, 7 * 50000 * 0.9);
+  const mois = Tarifs.devis(r, '2030-03-01', '2030-03-29');
+  assert.equal(mois.reduction.pourcentage, 25);
+  assert.equal(mois.total, 28 * 50000 - Math.round(28 * 50000 * 0.25));
+  // Contrôles
+  assert.ok(Tarifs.normaliser({ reductionSemaine: 95 }).erreurs.length);
+  assert.ok(Tarifs.normaliser({ saisons: [{ nom: 'X', debut: '2030-02-05', fin: '2030-02-01', prix: 1 }] }).erreurs.length);
+  assert.equal(Tarifs.devis(r, '2030-03-05', '2030-03-01'), null);
+
+  // Par l'API : réglage par le partenaire, devis public, réservation au même prix
+  const headersAdmin = await connexionAdmin();
+  const modele = await db.collection('residences').findOne({ id: 2 }, { projection: { _id: 0 } });
+  await db.collection('residences').insertOne({ ...modele, id: 9102, reference: 'TARIF-1', prix: 40000, entrepriseId: 'babi', statutVerification: 'verifiee', actif: true, disponibilite: { ...modele.disponibilite, statut: 'disponible', sejourMin: 1, sejourMax: 60 } });
+  const refus = await api('/api/admin/residences/9102', { method: 'PUT', headers: headersAdmin, body: { tarifs: { reductionSemaine: 200 } } });
+  assert.equal(refus.status, 400);
+  const debutSaison = jourDansNJours(400);
+  const finSaison = jourDansNJours(401);
+  const maj = await api('/api/admin/residences/9102', { method: 'PUT', headers: headersAdmin, body: { tarifs: { reductionSemaine: 10, reductionMois: 20, saisons: [{ nom: 'Haute saison', debut: debutSaison, fin: finSaison, prix: 60000 }] } } });
+  assert.equal(maj.status, 200, JSON.stringify(maj.body));
+  const publique = (await api('/api/residences/9102')).body.data;
+  assert.equal(publique.tarifs.reductionSemaine, 10);
+  const arrivee = jourDansNJours(399);
+  const depart = jourDansNJours(407); // 8 nuits : 2 en haute saison, réduction semaine
+  const devis = (await api(`/api/residences/9102/devis?arrivee=${arrivee}&depart=${depart}`)).body.data;
+  assert.equal(devis.sousTotal, 6 * 40000 + 2 * 60000);
+  assert.equal(devis.total, devis.sousTotal - Math.round(devis.sousTotal * 0.1));
+  assert.equal((await api('/api/residences/9102/devis?arrivee=x&depart=y')).status, 400);
+  const resa = await api('/api/reservations', { method: 'POST', body: nouvelleReservation({ residenceId: 9102, email: 'tarifs@example.com', dateArrivee: arrivee, dateDepart: depart, nombrePersonnes: 1 }) });
+  assert.equal(resa.status, 201, JSON.stringify(resa.body));
+  assert.equal(resa.body.data.prixTotal, devis.total);
+  const enBase = await db.collection('reservations').findOne({ id: resa.body.data.id });
+  assert.equal(enBase.tarification.reduction.pourcentage, 10);
+  // Une autre modification de la fiche garde les tarifs
+  await api('/api/admin/residences/9102', { method: 'PUT', headers: headersAdmin, body: { description: 'Description modifiée pour le test des tarifs.' } });
+  assert.equal((await db.collection('residences').findOne({ id: 9102 })).tarifs.saisons.length, 1);
+  await db.collection('reservations').deleteMany({ residenceId: 9102 });
+  await db.collection('residences').deleteOne({ id: 9102 });
+});
+
+test('facture / reçu : après paiement, numéro chronologique figé, entreprise cliente, « Facture » si l\'émetteur est identifié', async () => {
+  const { id, headersAdmin, headersClient } = await reservationConfirmee(1, 800, 803, 'facture@example.com');
+  await db.collection('reservations').updateOne({ id }, { $set: { entrepriseId: 'babi' } });
+  const url = `/api/client/reservations/${id}/facture`;
+
+  const avant = await api(url, { headers: headersClient });
+  assert.equal(avant.status, 409, 'rien avant le premier paiement');
+
+  const prix = (await db.collection('reservations').findOne({ id })).prixTotal;
+  await db.collection('reservations').updateOne({ id }, { $set: { statut: 'confirmee', acompte: { paye: true, montant: Math.ceil(prix * 0.3), payeLe: new Date(), methode: 'qr', end2endId: 'E2E-FACT' } } });
+  // Coordonnées de l'entreprise cliente, avant l'émission
+  const fact = await api(`/api/client/reservations/${id}/facturation`, { method: 'PUT', headers: headersClient, body: { societe: 'ONG Lagune', adresse: 'Cocody, Abidjan', ncc: '1234567A' } });
+  assert.equal(fact.status, 200);
+
+  // Émetteur sans raison sociale ni NCC : reçu
+  await require('../services/SettingsService').charger();
+  const doc = (await api(url, { headers: headersClient })).body.data;
+  assert.equal(doc.type, 'recu');
+  assert.match(doc.numero, new RegExp(`^BR-${new Date().getUTCFullYear()}-\\d{5}$`));
+  assert.equal(doc.client.societe, 'ONG Lagune');
+  assert.equal(doc.total, prix);
+  assert.equal(doc.paiements[0].moyen, 'PI-SPI (QR code)');
+  assert.equal(doc.reste, prix - Math.ceil(prix * 0.3));
+  assert.equal(doc.statut, 'Partiellement réglée');
+
+  // Même numéro à chaque affichage, côté partenaire aussi ; coordonnées figées
+  const partenaire = (await api(`/api/admin/reservations/${id}/facture`, { headers: headersAdmin })).body.data;
+  assert.equal(partenaire.numero, doc.numero);
+  assert.equal((await api(`/api/client/reservations/${id}/facturation`, { method: 'PUT', headers: headersClient, body: { societe: 'Autre' } })).status, 409);
+  assert.equal((await api('/api/client/reservations', { headers: headersClient })).body.data.find(r => r.id === id).facture.numero, doc.numero);
+
+  // Solde réglé : acquittée ; numéro suivant pour une autre réservation
+  await db.collection('reservations').updateOne({ id }, { $set: { solde: { paye: true, enLigne: false, moyen: 'especes', montant: prix - Math.ceil(prix * 0.3), payeLe: new Date() } } });
+  const final = (await api(url, { headers: headersClient })).body.data;
+  assert.equal(final.statut, 'Acquittée');
+  assert.equal(final.reste, 0);
+  assert.equal(final.paiements[1].moyen, 'Espèces');
+
+  // Émetteur identifié (raison sociale + NCC) : facture pour un nouveau document
+  const Settings = require('../services/SettingsService');
+  await Settings.modifierEtablissement({ raisonSociale: 'SimplTech Group SARL', compteContribuable: '9876543B' });
+  const autre = await reservationConfirmee(1, 820, 823, 'facture2@example.com');
+  await db.collection('reservations').updateOne({ id: autre.id }, { $set: { entrepriseId: 'babi', statut: 'confirmee', acompte: { paye: true, montant: 10000, payeLe: new Date(), methode: 'carte' } } });
+  const facture = (await api(`/api/client/reservations/${autre.id}/facture`, { headers: autre.headersClient })).body.data;
+  assert.equal(facture.type, 'facture');
+  assert.equal(facture.titre, 'Facture');
+  assert.equal(facture.emetteur.nom, 'SimplTech Group SARL');
+  assert.equal(Number(facture.numero.slice(-5)), Number(doc.numero.slice(-5)) + 1);
+  // Accès : un autre client ne voit pas la facture
+  assert.equal((await api(url, { headers: autre.headersClient })).status, 403);
+  await Settings.modifierEtablissement({ raisonSociale: '', compteContribuable: '' });
+});
+
+test('notifications push : abonnement par appareil, nouvelle réservation et message notifiés au partenaire, abonnement expiré retiré', async (t) => {
+  const webpush = require('web-push');
+  const Push = require('../services/PushService');
+  const envoyes = [];
+  t.mock.method(webpush, 'sendNotification', async (abonnement, charge) => {
+    if (abonnement.endpoint.includes('expire')) { const e = new Error('Gone'); e.statusCode = 410; throw e; }
+    envoyes.push({ endpoint: abonnement.endpoint, ...JSON.parse(charge) });
+  });
+  Push.actifEnTest = true;
+  t.after(() => { Push.actifEnTest = false; });
+  const attendre = () => new Promise(r => setTimeout(r, 80));
+
+  const headersAdmin = await connexionAdmin();
+  const mdp = randomBytes(9).toString('hex');
+  const email = 'push@notif-test.ci';
+  const ins = await api('/api/entreprises/inscription', { method: 'POST', body: { entreprise: 'Notif Test', prenom: 'Ines', nom: 'Push', email, telephone: '+225 07 00 00 00 44', motDePasse: mdp } });
+  const g = await verifierEmailPartenaire(email);
+  const ent = ins.body.data.entreprise.id;
+  await api(`/api/admin/plateforme/entreprises/${ent}/statut`, { method: 'PUT', headers: headersAdmin, body: { statut: 'validee' } });
+
+  // Clé publique stable (générée une fois), abonnement contrôlé
+  const cle = (await api('/api/admin/notifications', { headers: g })).body.data;
+  assert.match(cle.clePublique, /^[\w-]{80,}$/);
+  assert.equal((await api('/api/admin/notifications', { headers: g })).body.data.clePublique, cle.clePublique);
+  assert.equal((await api('/api/admin/notifications', { method: 'POST', headers: g, body: { abonnement: { endpoint: 'http://x' } } })).status, 400);
+  const abonnement = (endpoint) => ({ endpoint, keys: { p256dh: 'B'.repeat(87), auth: 'A'.repeat(22) } });
+  assert.equal((await api('/api/admin/notifications', { method: 'POST', headers: g, body: { abonnement: abonnement('https://push.example.com/telephone') } })).status, 201);
+  const deux = await api('/api/admin/notifications', { method: 'POST', headers: g, body: { abonnement: abonnement('https://push.example.com/expire') } });
+  assert.equal(deux.body.data.appareils, 2);
+  assert.equal((await api('/api/admin/notifications', { method: 'POST', headers: headersAdmin, body: { abonnement: abonnement('https://push.example.com/admin') } })).status, 409, 'pas pour le super admin');
+
+  // Essai : l'abonnement expiré disparaît
+  const essai = await api('/api/admin/notifications/test', { method: 'POST', headers: g });
+  assert.equal(essai.body.data.envoyes, 1);
+  assert.equal((await api('/api/admin/notifications', { headers: g })).body.data.appareils, 1);
+
+  // Nouvelle réservation sur une résidence de l'entreprise, puis message du voyageur
+  const modele = await db.collection('residences').findOne({ id: 2 }, { projection: { _id: 0 } });
+  await db.collection('residences').insertOne({ ...modele, id: 9103, reference: 'PUSH-1', entrepriseId: ent, statutVerification: 'verifiee', actif: true, disponibilite: { ...modele.disponibilite, statut: 'disponible', sejourMin: 1, sejourMax: 60 } });
+  envoyes.length = 0;
+  const resa = await api('/api/reservations', { method: 'POST', body: nouvelleReservation({ residenceId: 9103, email: 'voyageur-push@example.com', prenom: 'Koffi', dateArrivee: jourDansNJours(500), dateDepart: jourDansNJours(503), nombrePersonnes: 1 }) });
+  assert.equal(resa.status, 201, JSON.stringify(resa.body));
+  await attendre();
+  assert.equal(envoyes.length, 1);
+  assert.equal(envoyes[0].titre, 'Nouvelle demande de réservation');
+  assert.match(envoyes[0].corps, /^Koffi · /);
+  assert.equal(envoyes[0].url, `/admin/reservations?id=${encodeURIComponent(resa.body.data.id)}`);
+  assert.ok(!JSON.stringify(envoyes[0]).includes('voyageur-push@example.com'), 'ni email ni téléphone');
+
+  const acces = await api('/api/client/acces', { method: 'POST', body: { email: 'voyageur-push@example.com', reference: resa.body.data.id } });
+  await api(`/api/client/reservations/${resa.body.data.id}/messages`, { method: 'POST', headers: { Authorization: `Bearer ${acces.body.data.token}` }, body: { texte: 'Bonjour, avez-vous un parking ?' } });
+  await attendre();
+  assert.equal(envoyes[1].titre, 'Message de Koffi');
+  assert.equal(envoyes[1].corps, 'Bonjour, avez-vous un parking ?');
+
+  // Désactivation sur cet appareil
+  await api('/api/admin/notifications', { method: 'DELETE', headers: g, body: { endpoint: 'https://push.example.com/telephone' } });
+  assert.equal((await api('/api/admin/notifications', { headers: g })).body.data.appareils, 0);
+  await db.collection('reservations').deleteMany({ residenceId: 9103 });
+  await db.collection('residences').deleteOne({ id: 9103 });
+});

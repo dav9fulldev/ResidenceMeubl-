@@ -7,7 +7,7 @@ const EntrepriseService = require('./EntrepriseService');
 const CHAMPS_EDITABLES = [
   'nom', 'reference', 'typeAppartement', 'description', 'localisation', 'ville', 'quartier',
   'prix', 'nombreChambres', 'nombreSallesDeBain', 'capacite', 'note', 'photos', 'equipements',
-  'disponibilite', 'actif',
+  'disponibilite', 'actif', 'tarifs',
 ];
 
 const choisirChamps = (data) => {

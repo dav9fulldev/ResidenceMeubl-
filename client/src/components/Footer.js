@@ -79,9 +79,9 @@ const Footer = () => {
           <div className="footer-section">
             <h3>Séjours</h3>
             <ul className="footer-links">
-              <li><Link to="/residences">Courte durée</Link></li>
-              <li><Link to="/residences">Longue durée</Link></li>
-              <li><Link to="/residences">Résidences de standing</Link></li>
+              <li><Link to="/residences?sejour=court">Courte durée</Link></li>
+              <li><Link to="/residences?sejour=long">Longue durée</Link></li>
+              <li><Link to="/residences?sejour=standing">Résidences de standing</Link></li>
             </ul>
           </div>
         </div>

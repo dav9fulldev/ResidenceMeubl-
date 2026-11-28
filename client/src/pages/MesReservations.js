@@ -8,6 +8,7 @@ import { useFavorites } from '../context/FavoritesContext';
 import './MesReservations.css';
 import useSeo from '../hooks/useSeo';
 import Conversation from '../components/Conversation';
+import FactureReservation from '../components/FactureReservation';
 
 const fcfa = (n) => `${Number(n).toLocaleString('fr-FR')} FCFA`;
 const dateCourte = (d) => new Date(d).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long' });
@@ -424,6 +425,8 @@ const MesReservations = () => {
                   <p><strong>Du {formatDate(r.dates.arrivee)} au {formatDate(r.dates.depart)}</strong> · {r.nombrePersonnes} pers.</p>
                   {r.voyageur && <p className="client-reservation-voyageur">Pour {r.voyageur.prenom} {r.voyageur.nom}</p>}
                   <p>{Number(r.prixTotal).toLocaleString('fr-FR')} FCFA · Réf. {r.id}</p>
+
+                  {r.facture && <FactureReservation reservation={r} token={token} />}
 
                   <div className="client-messages">
                     <button type="button" className="btn btn-outline btn-sm" aria-expanded={messagesId === r.id}

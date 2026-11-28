@@ -18,6 +18,8 @@ const EntrepriseService = require('../services/EntrepriseService');
 const ReservationService = require('../services/ReservationService');
 const Verification = require('../services/VerificationService');
 const MessageService = require('../services/MessageService');
+const CalendrierService = require('../services/CalendrierService');
+const FactureService = require('../services/FactureService');
 
 // Limiter les tentatives de connexion (anti force brute)
 const loginLimiter = rateLimit({
@@ -35,6 +37,8 @@ const gererErreur = (res, error, contexte) => {
   }
   if (error instanceof EntrepriseService.ErreurEntreprise) return res.status(error.status).json({ success: false, message: error.message });
   if (error instanceof MessageService.ErreurMessage) return res.status(error.status).json({ success: false, message: error.message });
+  if (error instanceof FactureService.ErreurFacture) return res.status(error.status).json({ success: false, message: error.message });
+  if (error instanceof CalendrierService.ErreurCalendrier) return res.status(error.status).json({ success: false, message: error.message });
   console.error(`Erreur ${contexte}:`, error);
   return res.status(500).json({ success: false, message: `Erreur ${contexte}` });
 };
@@ -168,12 +172,152 @@ router.get('/plateforme/apercu', superAdmin, async (req, res) => {
 });
 
 /**
+ * Calendriers synchronisés (iCal) d'une résidence
+ * @route   GET    /api/admin/residences/:id/calendriers                       { calendriers, indisponibilites, exportUrl }
+ * @route   POST   /api/admin/residences/:id/calendriers                       { nom, url } : ajout et première lecture
+ * @route   POST   /api/admin/residences/:id/calendriers/:cid/synchroniser
+ * @route   DELETE /api/admin/residences/:id/calendriers/:cid
+ * @route   POST   /api/admin/residences/:id/calendriers/lien                  nouveau lien d'export (l'ancien ne marche plus)
+ * @route   GET    /api/admin/indisponibilites?debut=&fin=                     nuits bloquées (calendrier du back-office)
+ */
+const lienExport = (req, jeton) => `${req.protocol}://${req.get('host')}/api/calendrier/${jeton}.ics`;
+const etatCalendriers = async (req, residence) => {
+  const { jeton, ...etat } = await CalendrierService.etat(residence);
+  return { ...etat, exportUrl: lienExport(req, jeton) };
+};
+
+router.get('/residences/:id/calendriers', async (req, res) => {
+  try {
+    res.json({ success: true, data: await etatCalendriers(req, await CalendrierService.residencePartenaire(req.params.id)) });
+  } catch (error) {
+    gererErreur(res, error, 'lors de la lecture des calendriers');
+  }
+});
+
+router.post('/residences/:id/calendriers', async (req, res) => {
+  try {
+    const residence = await CalendrierService.residencePartenaire(req.params.id);
+    const calendrier = await CalendrierService.ajouter(residence, req.body || {});
+    res.status(201).json({ success: true, data: { calendrier, ...(await etatCalendriers(req, residence)) } });
+  } catch (error) {
+    gererErreur(res, error, 'lors de l\'ajout du calendrier');
+  }
+});
+
+router.post('/residences/:id/calendriers/lien', async (req, res) => {
+  try {
+    const residence = await CalendrierService.residencePartenaire(req.params.id);
+    await CalendrierService.jeton(residence, { nouveau: true });
+    res.json({ success: true, data: await etatCalendriers(req, await CalendrierService.residencePartenaire(req.params.id)) });
+  } catch (error) {
+    gererErreur(res, error, 'lors du changement de lien');
+  }
+});
+
+router.post('/residences/:id/calendriers/:cid/synchroniser', async (req, res) => {
+  try {
+    const residence = await CalendrierService.residencePartenaire(req.params.id);
+    await CalendrierService.synchroniser(await CalendrierService.trouver(residence, req.params.cid));
+    res.json({ success: true, data: await etatCalendriers(req, residence) });
+  } catch (error) {
+    gererErreur(res, error, 'lors de la synchronisation');
+  }
+});
+
+router.delete('/residences/:id/calendriers/:cid', async (req, res) => {
+  try {
+    const residence = await CalendrierService.residencePartenaire(req.params.id);
+    await CalendrierService.supprimer(residence, req.params.cid);
+    res.json({ success: true, data: await etatCalendriers(req, residence) });
+  } catch (error) {
+    gererErreur(res, error, 'lors de la suppression du calendrier');
+  }
+});
+
+router.get('/indisponibilites', async (req, res) => {
+  try {
+    const jour = /^\d{4}-\d{2}-\d{2}$/;
+    const { debut, fin } = req.query;
+    if (!jour.test(String(debut)) || !jour.test(String(fin))) return res.status(400).json({ success: false, message: 'Période invalide' });
+    res.json({ success: true, data: await CalendrierService.periodesEntreprise(String(debut), String(fin)) });
+  } catch (error) {
+    gererErreur(res, error, 'lors de la lecture des indisponibilités');
+  }
+});
+
+/**
  * @route   GET  /api/admin/messages                       conversations de l'entreprise
  * @route   GET  /api/admin/messages/non-lus               { total } (pastille du menu)
  * @route   GET  /api/admin/reservations/:id/messages      fil d'une réservation (marqué lu)
  * @route   POST /api/admin/reservations/:id/messages      { texte }
  * @desc    Messagerie avec les voyageurs
  */
+/**
+ * Notifications sur l'appareil (application installée du back-office)
+ * @route   GET    /api/admin/notifications            { clePublique, appareils }
+ * @route   POST   /api/admin/notifications            { abonnement } (PushSubscription du navigateur)
+ * @route   DELETE /api/admin/notifications            { endpoint }
+ * @route   POST   /api/admin/notifications/test
+ */
+const PushService = require('../services/PushService');
+const compteGestionnaire = (req, res) => {
+  if (req.admin.uid) return true;
+  res.status(409).json({ success: false, message: 'Les notifications sont réservées aux comptes des partenaires' });
+  return false;
+};
+
+router.get('/notifications', async (req, res) => {
+  try {
+    res.json({ success: true, data: { clePublique: await PushService.clePublique(), appareils: req.admin.uid ? await PushService.nombre(req.admin.uid) : 0 } });
+  } catch (error) {
+    gererErreur(res, error, 'lors de la lecture des notifications');
+  }
+});
+
+router.post('/notifications', async (req, res) => {
+  if (!compteGestionnaire(req, res)) return;
+  try {
+    await PushService.abonner({ utilisateurId: req.admin.uid, entrepriseId: req.admin.ent }, req.body?.abonnement, req.get('user-agent'));
+    res.status(201).json({ success: true, data: { appareils: await PushService.nombre(req.admin.uid) } });
+  } catch (error) {
+    if (error.status === 400) return res.status(400).json({ success: false, message: error.message });
+    gererErreur(res, error, 'lors de l\'activation des notifications');
+  }
+});
+
+router.delete('/notifications', async (req, res) => {
+  if (!compteGestionnaire(req, res)) return;
+  try {
+    await PushService.desabonner(req.admin.uid, req.body?.endpoint);
+    res.json({ success: true, data: { appareils: await PushService.nombre(req.admin.uid) } });
+  } catch (error) {
+    gererErreur(res, error, 'lors de la désactivation des notifications');
+  }
+});
+
+router.post('/notifications/test', async (req, res) => {
+  if (!compteGestionnaire(req, res)) return;
+  try {
+    const liste = await PushService.appareils(req.admin.uid);
+    const envoyes = await PushService.envoyer(liste, { titre: 'Notifications activées', corps: 'Vous serez prévenu ici des nouvelles réservations et des messages.', url: '/admin/dashboard', tag: 'test' });
+    res.json({ success: true, data: { envoyes } });
+  } catch (error) {
+    gererErreur(res, error, 'lors de l\'envoi de la notification d\'essai');
+  }
+});
+
+/**
+ * @route   GET /api/admin/reservations/:id/facture
+ * @desc    Facture ou reçu d'un séjour payé (le même document que celui du client)
+ */
+router.get('/reservations/:id/facture', async (req, res) => {
+  try {
+    res.json({ success: true, data: await FactureService.document(await MessageService.reservationPartenaire(req.params.id)) });
+  } catch (error) {
+    gererErreur(res, error, 'lors de la préparation de la facture');
+  }
+});
+
 router.get('/messages', async (req, res) => {
   try {
     res.json({ success: true, data: await MessageService.conversationsPartenaire() });

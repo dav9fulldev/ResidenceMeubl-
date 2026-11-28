@@ -294,6 +294,9 @@ class PaymentService {
     });
     const r = await this.collection.findOne({ id: { $eq: String(reservationId) } }, { projection: { _id: 0 } });
 
+    if (resultat.modifiedCount === 1) {
+      require('../PushService').pourReservation(r, 'acompte', `${Math.round(Number(r.acompte?.montant) || 0).toLocaleString('fr-FR')} FCFA`);
+    }
     if (resultat.modifiedCount === 1 && this.emailService) {
       Promise.allSettled([
         this.emailService.sendAcompteRecu(r),

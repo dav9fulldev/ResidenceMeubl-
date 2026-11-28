@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { useParams, Link, useNavigate, useSearchParams } from 'react-router-dom';
 import useSeo from '../hooks/useSeo';
+import useDevis from '../hooks/useDevis';
 import {
   FaStar, FaBed, FaBath, FaUsers, FaMapMarkerAlt, FaArrowLeft, FaCheck, FaHeart, FaRegHeart,
   FaChevronLeft, FaChevronRight, FaWifi, FaSnowflake, FaUtensils, FaShieldAlt, FaParking, FaLeaf,
@@ -39,6 +40,7 @@ const ResidenceDetail = () => {
   const { addToFavorites, removeFromFavorites, isFavorite } = useFavorites();
 
   const residence = loading ? null : getResidenceById(id);
+  const devis = useDevis(residence?.id, dates.arrivee, dates.depart);
   // Visite de la fiche (résultats des boosters)
   useEffect(() => { if (residence?.id) compterVisite(residence.id); }, [residence?.id]);
 
@@ -226,7 +228,7 @@ const ResidenceDetail = () => {
           {/* Réservation (colonne qui reste visible sur ordinateur) */}
           <aside className="rd-reservation" aria-label="Réservation">
             <p className="rd-prix"><strong>{prix}</strong> / {residence.period || 'nuit'}</p>
-            <p className="rd-prix-note">Prix par nuit, taxes incluses · séjour de {minStay} à {residence.availability?.maxStay || 30} nuits</p>
+            <p className="rd-prix-note">{residence.rates?.saisons?.length ? 'Prix de base par nuit (varie selon la saison)' : 'Prix par nuit'}, taxes incluses · séjour de {minStay} à {residence.availability?.maxStay || 30} nuits</p>
             {!enMaintenance && (
               <div className="rd-choix">
                 <label><span>Arrivée</span><input type="date" min={aujourdHui} value={dates.arrivee}
@@ -241,7 +243,17 @@ const ResidenceDetail = () => {
               </div>
             )}
             {nuits > 0 && (
-              <p className="rd-total"><span>{prix} × {nuits} nuit{nuits > 1 ? 's' : ''}</span><b>{(nuits * Number(residence.price)).toLocaleString('fr-FR')} FCFA</b></p>
+              <>
+                <p className="rd-total"><span>{devis?.reduction ? <s>{devis.sousTotal.toLocaleString('fr-FR')} FCFA</s> : `${nuits} nuit${nuits > 1 ? 's' : ''}`}</span><b>{(devis?.total ?? nuits * Number(residence.price)).toLocaleString('fr-FR')} FCFA</b></p>
+                {devis?.reduction && <p className="rd-reduction">{devis.reduction.libelle}</p>}
+                {devis?.lignes?.some(l => l.libelle !== 'Tarif normal') && <p className="rd-prix-note">Inclut un tarif de saison ({devis.lignes.filter(l => l.libelle !== 'Tarif normal').map(l => l.libelle).join(', ')}).</p>}
+              </>
+            )}
+            {(residence.rates?.reductionSemaine > 0 || residence.rates?.reductionMois > 0) && (
+              <ul className="rd-remises">
+                {residence.rates.reductionSemaine > 0 && <li>−{residence.rates.reductionSemaine} % dès 7 nuits</li>}
+                {residence.rates.reductionMois > 0 && <li>−{residence.rates.reductionMois} % dès 28 nuits</li>}
+              </ul>
             )}
             {!enMaintenance && <AlerteDisponibilite residenceId={residence.id} arrivee={dates.arrivee} depart={dates.depart} />}
             <AvailabilityStatus availability={residence.availability} onReserve={reserver} />

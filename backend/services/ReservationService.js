@@ -30,6 +30,8 @@ const versDocument = (reservation) => ({
   dateCreation: reservation.dateCreation,
   notes: reservation.notes,
   prixTotal: reservation.prixTotal,
+  // Détail du prix au moment de la réservation (saisons, réduction)
+  tarification: reservation.tarification || null,
   conditions: reservation.conditions || null,
   demandeAnnulation: null,
   acompte: null,
@@ -64,6 +66,9 @@ const vueClient = (r) => Tenant.pour(r, () => ({
   peutMasquer: r.statut === 'annulee' || r.dates.depart <= aujourdhui(),
   acompte: { ...acompte.etatAcompte(r), remboursement: r.acompte?.remboursement || null },
   solde: acompte.etatSolde(r),
+  // Facture / reçu : disponible après le premier paiement
+  facture: r.acompte?.paye || r.solde?.paye ? { numero: r.facture?.numero || null, type: r.facture?.type || null } : null,
+  facturation: r.facturation || null,
   etablissement: (({ nom, telephone, whatsapp, email }) => ({ nom, telephone, whatsapp, email }))(require('./SettingsService').etablissement({ publique: true })),
 }));
 
@@ -110,6 +115,9 @@ class ReservationService {
         throw new Error(`La durée du séjour doit être comprise entre ${sejourMin} et ${sejourMax} nuits`);
       }
 
+      // Prix du séjour : saisons et réductions longs séjours (voir services/Tarifs.js)
+      const devis = require('./Tarifs').devis(residence, dateArrivee, dateDepart);
+      if (!devis) throw new Error('Dates de séjour invalides');
       const reservation = new Reservation({
         ...dataReservation,
         residenceInfo: {
@@ -121,7 +129,8 @@ class ReservationService {
           quartier: residence.quartier,
           photos: residence.photos
         },
-        prixTotal: residence.prix * nuits
+        prixTotal: devis.total,
+        tarification: devis,
       });
 
       reservation.entrepriseId = residence.entrepriseId || Tenant.PRINCIPALE;
@@ -132,6 +141,9 @@ class ReservationService {
       }
 
       await this.collection.insertOne(versDocument(reservation));
+
+      // Notification sur les appareils du partenaire (application installée)
+      require('./PushService').pourReservation(reservation, 'reservation');
 
       // Envoyer les emails (au nom de l'entreprise de la résidence) : un échec d'envoi ne doit pas annuler la réservation
       let emailEnvoye = false;
@@ -287,6 +299,7 @@ class ReservationService {
     };
     await this.collection.updateOne({ id: reservation.id }, { $set: { demandeAnnulation: demande } });
     const misAJour = { ...reservation, demandeAnnulation: demande };
+    require('./PushService').pourReservation(misAJour, 'annulation');
 
     let emailEnvoye = false;
     try {
@@ -522,6 +535,7 @@ class ReservationService {
       this.envoyerRappelsVeille().catch(e => console.error('⚠️ Rappels de la veille :', e.message));
       require('./AlerteService').verifier({ emails: this.emailService }).catch(e => console.error('⚠️ Alertes de disponibilité :', e.message));
       require('./ResumeService').envoyer({ emails: this.emailService }).catch(e => console.error('⚠️ Résumés de la semaine :', e.message));
+      require('./CalendrierService').synchroniserTout().catch(e => console.error('⚠️ Calendriers externes :', e.message));
     };
     lancer();
     this.minuterieRappels = setInterval(lancer, intervalleMs);
@@ -541,8 +555,10 @@ class ReservationService {
       'dates.arrivee': { $lt: String(dateDepart) },
       'dates.depart': { $gt: String(dateArrivee) },
     });
+    if (conflit) return false;
 
-    return !conflit;
+    // Nuits réservées sur une autre plateforme (calendriers iCal synchronisés)
+    return !(await require('./CalendrierService').bloquee(residenceId, dateArrivee, dateDepart));
   }
 
   /** Identifiants des résidences libres sur la période (hors maintenance et dates déjà prises). */
@@ -552,7 +568,8 @@ class ReservationService {
       'dates.arrivee': { $lt: String(dateDepart) },
       'dates.depart': { $gt: String(dateArrivee) },
     });
-    const prises = new Set(occupees.map(Number));
+    const bloquees = await require('./CalendrierService').residencesBloquees(dateArrivee, dateDepart);
+    const prises = new Set([...occupees, ...bloquees].map(Number));
     const residences = await ResidenceService.getAllResidences();
     const ids = [];
     for (const r of residences) {

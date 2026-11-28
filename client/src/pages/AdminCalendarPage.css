@@ -191,3 +191,88 @@
   .cal-mois { width: 100%; justify-content: space-between; }
   .cal-mois strong { min-width: 0; }
 }
+
+/* Nuits réservées sur une autre plateforme (calendriers iCal) */
+.leg.externe { background: repeating-linear-gradient(135deg, #64748B 0 3px, rgba(100, 116, 139, 0.35) 3px 6px); }
+
+.cal-externe {
+  grid-row: 1;
+  align-self: center;
+  z-index: 1;
+  height: 30px;
+  margin: 0 2px;
+  padding: 0 8px;
+  border-radius: 8px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.74rem;
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  color: #334155;
+  background: repeating-linear-gradient(135deg, rgba(100, 116, 139, 0.28) 0 6px, rgba(100, 116, 139, 0.12) 6px 12px);
+  border: 1px solid rgba(100, 116, 139, 0.5);
+}
+
+:root[data-theme="dark"] .cal-externe { color: #CBD5E1; }
+
+.cal-synchro h4 { margin: 8px 0 0; font-size: 0.85rem; }
+.cal-aide { font-size: 0.82rem !important; }
+.cal-lien { display: flex; gap: 6px; }
+.cal-lien input,
+.cal-ajout input,
+.cal-ajout select {
+  min-width: 0;
+  padding: 8px 10px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  font-size: 0.85rem;
+}
+.cal-lien input { flex: 1; }
+.cal-ajout { display: flex; flex-wrap: wrap; gap: 6px; }
+.cal-ajout input { flex: 1 1 180px; }
+
+.cal-externes { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.cal-externes li {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 10px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+}
+.cal-externes li > div { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.cal-externes small { font-size: 0.78rem; color: var(--text-muted); overflow-wrap: anywhere; }
+.cal-externes-actions { display: flex; gap: 4px; align-items: flex-start; }
+.cal-erreur { color: #b91c1c !important; display: inline-flex; gap: 4px; align-items: flex-start; font-size: 0.82rem; margin: 0; }
+:root[data-theme="dark"] .cal-erreur { color: #fca5a5 !important; }
+
+/* Tarifs : saisons et réductions */
+.cal-tarifs h4 { margin: 6px 0 0; font-size: 0.85rem; }
+.cal-saison {
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 10px;
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.cal-saison input:not([type="checkbox"]) {
+  min-width: 0;
+  padding: 7px 9px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  font-size: 0.85rem;
+}
+.cal-saison-dates { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.cal-saison-dates label { display: flex; align-items: center; gap: 6px; font-size: 0.82rem; color: var(--text-muted); }
+.cal-saison-dates input[type="number"] { width: 110px; }
+.cal-case-annuel { cursor: pointer; }

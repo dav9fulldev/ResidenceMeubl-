@@ -29,6 +29,8 @@ export const fromApiResidence = (r) => ({
   boost: r.boost || null,
   images: r.photos || [],
   amenities: r.equipements || [],
+  // Saisons et réductions longs séjours (le prix exact d'un séjour vient de l'API : /devis)
+  rates: r.tarifs || { reductionSemaine: 0, reductionMois: 0, saisons: [] },
   active: r.actif !== false,
   // Entreprise qui propose la résidence ; sur la fiche, avec ses conditions (acompte, moyens de paiement)
   company: r.entreprise || null,
@@ -63,6 +65,7 @@ export const toApiResidence = (r) => ({
   note: r.rating,
   photos: r.images,
   equipements: r.amenities,
+  ...(r.rates ? { tarifs: r.rates } : {}),
   disponibilite: r.availability && {
     statut: r.availability.status,
     sejourMin: r.availability.minStay,

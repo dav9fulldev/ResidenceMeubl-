@@ -29,6 +29,7 @@ class Reservation {
     this.prixTotal = data.prixTotal;
     // Acceptation des conditions générales : version et date (voir services/Conditions.js)
     this.conditions = data.conditions || null;
+    this.tarification = data.tarification || null;
   }
 
   // Générer un ID unique
