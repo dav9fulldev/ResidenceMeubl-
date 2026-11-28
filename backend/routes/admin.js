@@ -253,6 +253,60 @@ router.get('/indisponibilites', async (req, res) => {
  * @desc    Messagerie avec les voyageurs
  */
 /**
+ * Notifications sur l'appareil (application installée du back-office)
+ * @route   GET    /api/admin/notifications            { clePublique, appareils }
+ * @route   POST   /api/admin/notifications            { abonnement } (PushSubscription du navigateur)
+ * @route   DELETE /api/admin/notifications            { endpoint }
+ * @route   POST   /api/admin/notifications/test
+ */
+const PushService = require('../services/PushService');
+const compteGestionnaire = (req, res) => {
+  if (req.admin.uid) return true;
+  res.status(409).json({ success: false, message: 'Les notifications sont réservées aux comptes des partenaires' });
+  return false;
+};
+
+router.get('/notifications', async (req, res) => {
+  try {
+    res.json({ success: true, data: { clePublique: await PushService.clePublique(), appareils: req.admin.uid ? await PushService.nombre(req.admin.uid) : 0 } });
+  } catch (error) {
+    gererErreur(res, error, 'lors de la lecture des notifications');
+  }
+});
+
+router.post('/notifications', async (req, res) => {
+  if (!compteGestionnaire(req, res)) return;
+  try {
+    await PushService.abonner({ utilisateurId: req.admin.uid, entrepriseId: req.admin.ent }, req.body?.abonnement, req.get('user-agent'));
+    res.status(201).json({ success: true, data: { appareils: await PushService.nombre(req.admin.uid) } });
+  } catch (error) {
+    if (error.status === 400) return res.status(400).json({ success: false, message: error.message });
+    gererErreur(res, error, 'lors de l\'activation des notifications');
+  }
+});
+
+router.delete('/notifications', async (req, res) => {
+  if (!compteGestionnaire(req, res)) return;
+  try {
+    await PushService.desabonner(req.admin.uid, req.body?.endpoint);
+    res.json({ success: true, data: { appareils: await PushService.nombre(req.admin.uid) } });
+  } catch (error) {
+    gererErreur(res, error, 'lors de la désactivation des notifications');
+  }
+});
+
+router.post('/notifications/test', async (req, res) => {
+  if (!compteGestionnaire(req, res)) return;
+  try {
+    const liste = await PushService.abonnements.find({ utilisateurId: req.admin.uid }).toArray();
+    const envoyes = await PushService.envoyer(liste, { titre: 'Notifications activées', corps: 'Vous serez prévenu ici des nouvelles réservations et des messages.', url: '/admin/dashboard', tag: 'test' });
+    res.json({ success: true, data: { envoyes } });
+  } catch (error) {
+    gererErreur(res, error, 'lors de l\'envoi de la notification d\'essai');
+  }
+});
+
+/**
  * @route   GET /api/admin/reservations/:id/facture
  * @desc    Facture ou reçu d'un séjour payé (le même document que celui du client)
  */

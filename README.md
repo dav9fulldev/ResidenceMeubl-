@@ -103,6 +103,11 @@ Les statuts « Réservé » / « Occupé » des résidences se calculent automat
 - Le prix d'un séjour est calculé par l'API (`backend/services/Tarifs.js`, `GET /api/residences/:id/devis`) : la fiche résidence et la page de réservation affichent ce devis, la réservation enregistre le même montant et son détail (`reservations.tarification`).
 - Liens « Courte durée », « Longue durée », « Résidences de standing » du pied de page : `/residences?sejour=court|long|standing` (standing = le quart le plus cher du catalogue).
 
+### Notifications sur le téléphone du partenaire
+- Paramètres → **Notifications** → « Activer les notifications » : nouvelle demande de réservation, message d'un voyageur, acompte reçu, demande d'annulation, sur chaque appareil activé (en plus des emails). Toucher la notification ouvre la bonne page.
+- Web Push (`web-push`, `backend/services/PushService.js`, service worker `client/public/admin/sw.js`). Clés VAPID : `VAPID_PUBLIC_KEY` / `VAPID_PRIVATE_KEY` (et `VAPID_SUBJECT`, ex. `mailto:contact@…`) si définies, sinon générées une fois et gardées en base.
+- iPhone : l'application doit être installée sur l'écran d'accueil (iOS 16.4 ou plus récent). Abonnements expirés supprimés automatiquement.
+
 ### Facture et reçu de séjour
 - Dès le premier paiement (acompte), le voyageur ouvre son document depuis « Mes réservations » et le partenaire depuis la réservation (« Facture / reçu ») ; bouton « Imprimer ou enregistrer en PDF ».
 - Émis par l'entreprise qui propose la résidence : **Facture** si elle a renseigné sa raison sociale et son n° de compte contribuable (Paramètres → Informations légales, ouvert aux partenaires), sinon **Reçu de paiement**.

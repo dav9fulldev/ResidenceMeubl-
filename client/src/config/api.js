@@ -81,6 +81,8 @@ export const API_ENDPOINTS = {
     unreadMessages: `${API_BASE_URL}/admin/messages/non-lus`,
     messages: (id) => `${API_BASE_URL}/admin/reservations/${encodeURIComponent(id)}/messages`,
     invoice: (id) => `${API_BASE_URL}/admin/reservations/${encodeURIComponent(id)}/facture`,
+    // Notifications sur l'appareil (Web Push)
+    notifications: (chemin = '') => `${API_BASE_URL}/admin/notifications${chemin}`,
     // Partenaire : ses clients (voyageurs qui ont réservé ses résidences)
     partnerClients: `${API_BASE_URL}/admin/clients`,
     users: (q = '') => `${API_BASE_URL}/admin/plateforme/utilisateurs${q ? `?q=${encodeURIComponent(q)}` : ''}`,

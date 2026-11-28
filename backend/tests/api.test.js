@@ -3345,3 +3345,65 @@ test('facture / reçu : après paiement, numéro chronologique figé, entreprise
   assert.equal((await api(url, { headers: autre.headersClient })).status, 403);
   await Settings.modifierEtablissement({ raisonSociale: '', compteContribuable: '' });
 });
+
+test('notifications push : abonnement par appareil, nouvelle réservation et message notifiés au partenaire, abonnement expiré retiré', async (t) => {
+  const webpush = require('web-push');
+  const Push = require('../services/PushService');
+  const envoyes = [];
+  t.mock.method(webpush, 'sendNotification', async (abonnement, charge) => {
+    if (abonnement.endpoint.includes('expire')) { const e = new Error('Gone'); e.statusCode = 410; throw e; }
+    envoyes.push({ endpoint: abonnement.endpoint, ...JSON.parse(charge) });
+  });
+  Push.actifEnTest = true;
+  t.after(() => { Push.actifEnTest = false; });
+  const attendre = () => new Promise(r => setTimeout(r, 80));
+
+  const headersAdmin = await connexionAdmin();
+  const mdp = randomBytes(9).toString('hex');
+  const email = 'push@notif-test.ci';
+  const ins = await api('/api/entreprises/inscription', { method: 'POST', body: { entreprise: 'Notif Test', prenom: 'Ines', nom: 'Push', email, telephone: '+225 07 00 00 00 44', motDePasse: mdp } });
+  const g = await verifierEmailPartenaire(email);
+  const ent = ins.body.data.entreprise.id;
+  await api(`/api/admin/plateforme/entreprises/${ent}/statut`, { method: 'PUT', headers: headersAdmin, body: { statut: 'validee' } });
+
+  // Clé publique stable (générée une fois), abonnement contrôlé
+  const cle = (await api('/api/admin/notifications', { headers: g })).body.data;
+  assert.match(cle.clePublique, /^[\w-]{80,}$/);
+  assert.equal((await api('/api/admin/notifications', { headers: g })).body.data.clePublique, cle.clePublique);
+  assert.equal((await api('/api/admin/notifications', { method: 'POST', headers: g, body: { abonnement: { endpoint: 'http://x' } } })).status, 400);
+  const abonnement = (endpoint) => ({ endpoint, keys: { p256dh: 'B'.repeat(87), auth: 'A'.repeat(22) } });
+  assert.equal((await api('/api/admin/notifications', { method: 'POST', headers: g, body: { abonnement: abonnement('https://push.example.com/telephone') } })).status, 201);
+  const deux = await api('/api/admin/notifications', { method: 'POST', headers: g, body: { abonnement: abonnement('https://push.example.com/expire') } });
+  assert.equal(deux.body.data.appareils, 2);
+  assert.equal((await api('/api/admin/notifications', { method: 'POST', headers: headersAdmin, body: { abonnement: abonnement('https://push.example.com/admin') } })).status, 409, 'pas pour le super admin');
+
+  // Essai : l'abonnement expiré disparaît
+  const essai = await api('/api/admin/notifications/test', { method: 'POST', headers: g });
+  assert.equal(essai.body.data.envoyes, 1);
+  assert.equal((await api('/api/admin/notifications', { headers: g })).body.data.appareils, 1);
+
+  // Nouvelle réservation sur une résidence de l'entreprise, puis message du voyageur
+  const modele = await db.collection('residences').findOne({ id: 2 }, { projection: { _id: 0 } });
+  await db.collection('residences').insertOne({ ...modele, id: 9103, reference: 'PUSH-1', entrepriseId: ent, statutVerification: 'verifiee', actif: true, disponibilite: { ...modele.disponibilite, statut: 'disponible', sejourMin: 1, sejourMax: 60 } });
+  envoyes.length = 0;
+  const resa = await api('/api/reservations', { method: 'POST', body: nouvelleReservation({ residenceId: 9103, email: 'voyageur-push@example.com', prenom: 'Koffi', dateArrivee: jourDansNJours(500), dateDepart: jourDansNJours(503), nombrePersonnes: 1 }) });
+  assert.equal(resa.status, 201, JSON.stringify(resa.body));
+  await attendre();
+  assert.equal(envoyes.length, 1);
+  assert.equal(envoyes[0].titre, 'Nouvelle demande de réservation');
+  assert.match(envoyes[0].corps, /^Koffi · /);
+  assert.equal(envoyes[0].url, `/admin/reservations?id=${encodeURIComponent(resa.body.data.id)}`);
+  assert.ok(!JSON.stringify(envoyes[0]).includes('voyageur-push@example.com'), 'ni email ni téléphone');
+
+  const acces = await api('/api/client/acces', { method: 'POST', body: { email: 'voyageur-push@example.com', reference: resa.body.data.id } });
+  await api(`/api/client/reservations/${resa.body.data.id}/messages`, { method: 'POST', headers: { Authorization: `Bearer ${acces.body.data.token}` }, body: { texte: 'Bonjour, avez-vous un parking ?' } });
+  await attendre();
+  assert.equal(envoyes[1].titre, 'Message de Koffi');
+  assert.equal(envoyes[1].corps, 'Bonjour, avez-vous un parking ?');
+
+  // Désactivation sur cet appareil
+  await api('/api/admin/notifications', { method: 'DELETE', headers: g, body: { endpoint: 'https://push.example.com/telephone' } });
+  assert.equal((await api('/api/admin/notifications', { headers: g })).body.data.appareils, 0);
+  await db.collection('reservations').deleteMany({ residenceId: 9103 });
+  await db.collection('residences').deleteOne({ id: 9103 });
+});

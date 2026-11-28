@@ -142,6 +142,9 @@ class ReservationService {
 
       await this.collection.insertOne(versDocument(reservation));
 
+      // Notification sur les appareils du partenaire (application installée)
+      require('./PushService').pourReservation(reservation, 'reservation');
+
       // Envoyer les emails (au nom de l'entreprise de la résidence) : un échec d'envoi ne doit pas annuler la réservation
       let emailEnvoye = false;
       try {
@@ -296,6 +299,7 @@ class ReservationService {
     };
     await this.collection.updateOne({ id: reservation.id }, { $set: { demandeAnnulation: demande } });
     const misAJour = { ...reservation, demandeAnnulation: demande };
+    require('./PushService').pourReservation(misAJour, 'annulation');
 
     let emailEnvoye = false;
     try {

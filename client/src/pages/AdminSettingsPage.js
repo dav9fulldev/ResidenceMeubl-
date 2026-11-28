@@ -1,11 +1,12 @@
 import React, { useEffect, useState } from 'react';
 import {
-  FaBuilding, FaAddressBook, FaCoins, FaEnvelope, FaCreditCard, FaSave, FaCheckCircle, FaExclamationTriangle, FaUserLock, FaBalanceScale,
+  FaBuilding, FaAddressBook, FaCoins, FaEnvelope, FaCreditCard, FaSave, FaCheckCircle, FaExclamationTriangle, FaUserLock, FaBalanceScale, FaBell,
 } from 'react-icons/fa';
 import { useResidences } from '../context/ResidencesContext';
 import { useCompte } from '../context/CompteContext';
 import { API_ENDPOINTS } from '../config/api';
 import MoyensPaiement from '../components/admin/MoyensPaiement';
+import NotificationsAppareil from '../components/admin/NotificationsAppareil';
 import './AdminSettingsPage.css';
 
 // pour : 'plateforme' (administrateur du site) et/ou 'entreprise' (responsable)
@@ -17,6 +18,7 @@ const CATEGORIES_TOUTES = [
   { cle: 'legal', icone: <FaBalanceScale />, titre: 'Informations légales', resume: 'Mentions légales, conditions, confidentialité', pour: ['plateforme'] },
   { cle: 'legal', icone: <FaBalanceScale />, titre: 'Informations légales', resume: 'Pour vos factures', pour: ['entreprise'] },
   { cle: 'remboursements', icone: <FaCoins />, titre: 'Acompte et remboursements', resume: 'Montant de l\'acompte, règles d\'annulation', pour: ['entreprise'] },
+  { cle: 'notifications', icone: <FaBell />, titre: 'Notifications', resume: 'Sur ce téléphone ou cet ordinateur', pour: ['entreprise'] },
   { cle: 'emails', icone: <FaEnvelope />, titre: 'Emails', resume: 'Destinataire des alertes', pour: ['plateforme', 'entreprise'] },
   { cle: 'paiement', icone: <FaCreditCard />, titre: 'Moyens de paiement', resume: 'PI-SPI, GeniusPay…', pour: ['plateforme'] },
   { cle: 'compte', icone: <FaUserLock />, titre: 'Mon compte', resume: 'Identifiant et mot de passe', pour: ['entreprise'] },
@@ -202,6 +204,8 @@ const AdminSettingsPage = () => {
               {bouton(modifie(etab, etabInitial, CLES_COORD))}
             </form>
           )}
+
+          {categorie === 'notifications' && <NotificationsAppareil />}
 
           {categorie === 'legal' && etab && (
             <form className="params-form" onSubmit={(e) => { e.preventDefault(); sauverEtab(champsLegaux.map(c => c.cle)); }}>
