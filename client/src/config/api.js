@@ -46,6 +46,9 @@ export const API_ENDPOINTS = {
     review: (id) => `${API_BASE_URL}/client/reservations/${encodeURIComponent(id)}/avis`,
     // Messagerie avec le partenaire
     messages: (id) => `${API_BASE_URL}/client/reservations/${encodeURIComponent(id)}/messages`,
+    // Facture / reçu du séjour, coordonnées de facturation (entreprise)
+    invoice: (id) => `${API_BASE_URL}/client/reservations/${encodeURIComponent(id)}/facture`,
+    billing: (id) => `${API_BASE_URL}/client/reservations/${encodeURIComponent(id)}/facturation`,
   },
   companies: {
     signup: `${API_BASE_URL}/entreprises/inscription`,
@@ -77,6 +80,7 @@ export const API_ENDPOINTS = {
     conversations: `${API_BASE_URL}/admin/messages`,
     unreadMessages: `${API_BASE_URL}/admin/messages/non-lus`,
     messages: (id) => `${API_BASE_URL}/admin/reservations/${encodeURIComponent(id)}/messages`,
+    invoice: (id) => `${API_BASE_URL}/admin/reservations/${encodeURIComponent(id)}/facture`,
     // Partenaire : ses clients (voyageurs qui ont réservé ses résidences)
     partnerClients: `${API_BASE_URL}/admin/clients`,
     users: (q = '') => `${API_BASE_URL}/admin/plateforme/utilisateurs${q ? `?q=${encodeURIComponent(q)}` : ''}`,

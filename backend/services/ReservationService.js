@@ -66,6 +66,9 @@ const vueClient = (r) => Tenant.pour(r, () => ({
   peutMasquer: r.statut === 'annulee' || r.dates.depart <= aujourdhui(),
   acompte: { ...acompte.etatAcompte(r), remboursement: r.acompte?.remboursement || null },
   solde: acompte.etatSolde(r),
+  // Facture / reçu : disponible après le premier paiement
+  facture: r.acompte?.paye || r.solde?.paye ? { numero: r.facture?.numero || null, type: r.facture?.type || null } : null,
+  facturation: r.facturation || null,
   etablissement: (({ nom, telephone, whatsapp, email }) => ({ nom, telephone, whatsapp, email }))(require('./SettingsService').etablissement({ publique: true })),
 }));
 

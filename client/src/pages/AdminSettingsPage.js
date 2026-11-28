@@ -15,6 +15,7 @@ const CATEGORIES_TOUTES = [
   { cle: 'coordonnees', icone: <FaAddressBook />, titre: 'Coordonnées et réseaux', resume: 'Pied de page du site, réseaux sociaux', pour: ['plateforme'] },
   { cle: 'coordonnees', icone: <FaAddressBook />, titre: 'Coordonnées', resume: 'Téléphone, WhatsApp, email, adresse', pour: ['entreprise'] },
   { cle: 'legal', icone: <FaBalanceScale />, titre: 'Informations légales', resume: 'Mentions légales, conditions, confidentialité', pour: ['plateforme'] },
+  { cle: 'legal', icone: <FaBalanceScale />, titre: 'Informations légales', resume: 'Pour vos factures', pour: ['entreprise'] },
   { cle: 'remboursements', icone: <FaCoins />, titre: 'Acompte et remboursements', resume: 'Montant de l\'acompte, règles d\'annulation', pour: ['entreprise'] },
   { cle: 'emails', icone: <FaEnvelope />, titre: 'Emails', resume: 'Destinataire des alertes', pour: ['plateforme', 'entreprise'] },
   { cle: 'paiement', icone: <FaCreditCard />, titre: 'Moyens de paiement', resume: 'PI-SPI, GeniusPay…', pour: ['plateforme'] },
@@ -41,7 +42,9 @@ const CHAMPS_LEGAUX = [
   { cle: 'declarationDonnees', label: 'Déclaration ARTCI', aide: 'N° de récépissé ou d\'autorisation (données personnelles)' },
   { cle: 'emailDonnees', label: 'Email « données personnelles »', aide: 'Pour les demandes d\'accès ou de suppression ; à défaut, l\'email de contact', type: 'email' },
 ];
-const CLES_LEGALES = CHAMPS_LEGAUX.map(c => c.cle);
+// Partenaire : identité de l'émetteur des factures de séjour
+const CHAMPS_LEGAUX_ENTREPRISE = CHAMPS_LEGAUX.filter(c => ['raisonSociale', 'formeJuridique', 'capitalSocial', 'rccm', 'compteContribuable', 'siegeSocial'].includes(c.cle))
+  .map(c => (c.cle === 'raisonSociale' ? { ...c, aide: 'Nom légal de votre entreprise' } : c));
 const CLES_ETAB_ENTREPRISE = ['nom'];
 const CLES_COORD_ENTREPRISE = ['telephone', 'whatsapp', 'email', 'adresse'];
 const fcfa = (n) => `${Math.round(n).toLocaleString('fr-FR')} FCFA`;
@@ -56,6 +59,7 @@ const AdminSettingsPage = () => {
   const categories = CATEGORIES_TOUTES.filter(c => c.pour.includes(role));
   const CLES_ETAB = role === 'plateforme' ? CLES_ETAB_PLATEFORME : CLES_ETAB_ENTREPRISE;
   const CLES_COORD = role === 'plateforme' ? CLES_COORD_PLATEFORME : CLES_COORD_ENTREPRISE;
+  const champsLegaux = role === 'plateforme' ? CHAMPS_LEGAUX : CHAMPS_LEGAUX_ENTREPRISE;
   const [categorie, setCategorie] = useState('etablissement');
   const [acompte, setAcompte] = useState(null);
   const [acompteInitial, setAcompteInitial] = useState(null);
@@ -200,10 +204,12 @@ const AdminSettingsPage = () => {
           )}
 
           {categorie === 'legal' && etab && (
-            <form className="params-form" onSubmit={(e) => { e.preventDefault(); sauverEtab(CLES_LEGALES); }}>
-              <p className="params-note">Affichées dans les pages <a href="/mentions-legales" target="_blank" rel="noopener noreferrer">Mentions légales</a>, <a href="/conditions" target="_blank" rel="noopener noreferrer">Conditions générales</a> et <a href="/confidentialite" target="_blank" rel="noopener noreferrer">Confidentialité</a>. Un champ vide n'est pas affiché.</p>
+            <form className="params-form" onSubmit={(e) => { e.preventDefault(); sauverEtab(champsLegaux.map(c => c.cle)); }}>
+              {role === 'plateforme'
+                ? <p className="params-note">Affichées dans les pages <a href="/mentions-legales" target="_blank" rel="noopener noreferrer">Mentions légales</a>, <a href="/conditions" target="_blank" rel="noopener noreferrer">Conditions générales</a> et <a href="/confidentialite" target="_blank" rel="noopener noreferrer">Confidentialité</a>. Un champ vide n'est pas affiché.</p>
+                : <p className="params-note">Affichées sur les documents de vos séjours payés. Avec la raison sociale et le n° de compte contribuable, vos clients reçoivent une <b>facture</b> ; sinon un <b>reçu de paiement</b>. Un document déjà émis ne change pas.</p>}
               <div className="params-grille">
-                {CHAMPS_LEGAUX.map(c => (
+                {champsLegaux.map(c => (
                   <div key={c.cle} className="params-champ">
                     <label htmlFor={`f-${c.cle}`}>{c.label}</label>
                     {champ(c.cle, { type: c.type || 'text', maxLength: 200 })}
@@ -211,7 +217,7 @@ const AdminSettingsPage = () => {
                   </div>
                 ))}
               </div>
-              {bouton(modifie(etab, etabInitial, CLES_LEGALES))}
+              {bouton(modifie(etab, etabInitial, champsLegaux.map(c => c.cle)))}
             </form>
           )}
 

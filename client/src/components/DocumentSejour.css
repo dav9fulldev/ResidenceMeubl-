@@ -1,0 +1,70 @@
+/* Facture / reçu d'un séjour (fenêtre + impression) */
+.facture-voile {
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+  background: rgba(11, 27, 54, 0.6);
+  display: flex;
+  justify-content: center;
+  align-items: flex-start;
+  padding: 24px 16px;
+  overflow-y: auto;
+}
+
+.facture-page {
+  width: 100%;
+  max-width: 800px;
+  background: #fff;
+  color: #1f2937;
+  border-radius: 12px;
+  padding: 28px 32px 32px;
+  box-shadow: 0 20px 60px rgba(0, 0, 0, 0.3);
+  font-size: 0.9rem;
+  line-height: 1.5;
+}
+
+.facture-actions { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 20px; }
+.facture-actions .btn { display: inline-flex; align-items: center; gap: 8px; }
+.facture-fermer { border: 0; background: transparent; font-size: 1.1rem; color: #374151; cursor: pointer; padding: 6px; }
+
+.facture-tete { display: flex; justify-content: space-between; gap: 24px; flex-wrap: wrap; padding-bottom: 18px; border-bottom: 2px solid #12284C; }
+.facture-tete p { margin: 0; }
+.facture-emetteur { font-size: 1.15rem; font-weight: 700; color: #12284C; }
+.facture-legal { font-size: 0.78rem; color: #6b7280; margin-top: 4px !important; }
+.facture-titre { text-align: right; }
+.facture-titre h2 { margin: 0 0 4px; font-family: var(--font-titre, Georgia, serif); font-size: 1.6rem; color: #12284C; }
+.facture-statut { display: inline-block; margin-top: 6px !important; padding: 2px 10px; border-radius: 999px; font-size: 0.78rem; font-weight: 700; background: #fef3c7; color: #92400e; }
+.facture-statut.ok { background: #dcfce7; color: #166534; }
+
+.facture-blocs { display: grid; grid-template-columns: 1fr 1fr; gap: 24px; margin: 20px 0; }
+.facture-blocs h3, .facture-paiements h3 { margin: 0 0 6px; font-size: 0.75rem; text-transform: uppercase; letter-spacing: 0.08em; color: #6b7280; }
+.facture-blocs p { margin: 0; }
+
+.facture-table { width: 100%; border-collapse: collapse; margin-bottom: 18px; }
+.facture-table th { text-align: left; font-size: 0.75rem; text-transform: uppercase; letter-spacing: 0.05em; color: #6b7280; padding: 8px; border-bottom: 1px solid #d1d5db; }
+.facture-table td { padding: 8px; border-bottom: 1px solid #e5e7eb; vertical-align: top; }
+.facture-table td:last-child, .facture-table th:last-child { text-align: right; white-space: nowrap; }
+.facture-table td:nth-child(2):not(:last-child), .facture-table td:nth-child(3):not(:last-child) { white-space: nowrap; }
+.facture-table tfoot td { border-bottom: 0; }
+.facture-table small { color: #6b7280; }
+.facture-total td { font-weight: 700; font-size: 1rem; color: #12284C; border-top: 2px solid #12284C; }
+
+.facture-pied { margin-top: 18px; padding-top: 12px; border-top: 1px solid #e5e7eb; font-size: 0.78rem; color: #6b7280; }
+.facture-pied p { margin: 0 0 4px; }
+
+@media (max-width: 600px) {
+  .facture-page { padding: 18px 16px 24px; }
+  .facture-blocs { grid-template-columns: 1fr; gap: 14px; }
+  .facture-titre { text-align: left; }
+  .facture-table th:nth-child(3), .facture-table td:nth-child(3):not(:last-child) { display: none; }
+}
+
+@media print {
+  body.impression-facture * { visibility: hidden; }
+  body.impression-facture .facture-page,
+  body.impression-facture .facture-page * { visibility: visible; }
+  body.impression-facture .facture-voile { position: absolute; inset: 0; padding: 0; background: none; overflow: visible; }
+  body.impression-facture .facture-page { position: absolute; inset: 0 auto auto 0; max-width: none; box-shadow: none; border-radius: 0; padding: 0; }
+  body.impression-facture .sans-impression { display: none !important; }
+  @page { margin: 16mm; }
+}

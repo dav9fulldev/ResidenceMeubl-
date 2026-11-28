@@ -3292,3 +3292,56 @@ test('tarifs : saisons (y compris chaque année), réductions semaine/mois, devi
   await db.collection('reservations').deleteMany({ residenceId: 9102 });
   await db.collection('residences').deleteOne({ id: 9102 });
 });
+
+test('facture / reçu : après paiement, numéro chronologique figé, entreprise cliente, « Facture » si l\'émetteur est identifié', async () => {
+  const { id, headersAdmin, headersClient } = await reservationConfirmee(1, 800, 803, 'facture@example.com');
+  await db.collection('reservations').updateOne({ id }, { $set: { entrepriseId: 'babi' } });
+  const url = `/api/client/reservations/${id}/facture`;
+
+  const avant = await api(url, { headers: headersClient });
+  assert.equal(avant.status, 409, 'rien avant le premier paiement');
+
+  const prix = (await db.collection('reservations').findOne({ id })).prixTotal;
+  await db.collection('reservations').updateOne({ id }, { $set: { statut: 'confirmee', acompte: { paye: true, montant: Math.ceil(prix * 0.3), payeLe: new Date(), methode: 'qr', end2endId: 'E2E-FACT' } } });
+  // Coordonnées de l'entreprise cliente, avant l'émission
+  const fact = await api(`/api/client/reservations/${id}/facturation`, { method: 'PUT', headers: headersClient, body: { societe: 'ONG Lagune', adresse: 'Cocody, Abidjan', ncc: '1234567A' } });
+  assert.equal(fact.status, 200);
+
+  // Émetteur sans raison sociale ni NCC : reçu
+  await require('../services/SettingsService').charger();
+  const doc = (await api(url, { headers: headersClient })).body.data;
+  assert.equal(doc.type, 'recu');
+  assert.match(doc.numero, new RegExp(`^BR-${new Date().getUTCFullYear()}-\\d{5}$`));
+  assert.equal(doc.client.societe, 'ONG Lagune');
+  assert.equal(doc.total, prix);
+  assert.equal(doc.paiements[0].moyen, 'PI-SPI (QR code)');
+  assert.equal(doc.reste, prix - Math.ceil(prix * 0.3));
+  assert.equal(doc.statut, 'Partiellement réglée');
+
+  // Même numéro à chaque affichage, côté partenaire aussi ; coordonnées figées
+  const partenaire = (await api(`/api/admin/reservations/${id}/facture`, { headers: headersAdmin })).body.data;
+  assert.equal(partenaire.numero, doc.numero);
+  assert.equal((await api(`/api/client/reservations/${id}/facturation`, { method: 'PUT', headers: headersClient, body: { societe: 'Autre' } })).status, 409);
+  assert.equal((await api('/api/client/reservations', { headers: headersClient })).body.data.find(r => r.id === id).facture.numero, doc.numero);
+
+  // Solde réglé : acquittée ; numéro suivant pour une autre réservation
+  await db.collection('reservations').updateOne({ id }, { $set: { solde: { paye: true, enLigne: false, moyen: 'especes', montant: prix - Math.ceil(prix * 0.3), payeLe: new Date() } } });
+  const final = (await api(url, { headers: headersClient })).body.data;
+  assert.equal(final.statut, 'Acquittée');
+  assert.equal(final.reste, 0);
+  assert.equal(final.paiements[1].moyen, 'Espèces');
+
+  // Émetteur identifié (raison sociale + NCC) : facture pour un nouveau document
+  const Settings = require('../services/SettingsService');
+  await Settings.modifierEtablissement({ raisonSociale: 'SimplTech Group SARL', compteContribuable: '9876543B' });
+  const autre = await reservationConfirmee(1, 820, 823, 'facture2@example.com');
+  await db.collection('reservations').updateOne({ id: autre.id }, { $set: { entrepriseId: 'babi', statut: 'confirmee', acompte: { paye: true, montant: 10000, payeLe: new Date(), methode: 'carte' } } });
+  const facture = (await api(`/api/client/reservations/${autre.id}/facture`, { headers: autre.headersClient })).body.data;
+  assert.equal(facture.type, 'facture');
+  assert.equal(facture.titre, 'Facture');
+  assert.equal(facture.emetteur.nom, 'SimplTech Group SARL');
+  assert.equal(Number(facture.numero.slice(-5)), Number(doc.numero.slice(-5)) + 1);
+  // Accès : un autre client ne voit pas la facture
+  assert.equal((await api(url, { headers: autre.headersClient })).status, 403);
+  await Settings.modifierEtablissement({ raisonSociale: '', compteContribuable: '' });
+});

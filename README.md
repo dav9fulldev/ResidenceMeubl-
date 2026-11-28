@@ -103,6 +103,12 @@ Les statuts « Réservé » / « Occupé » des résidences se calculent automat
 - Le prix d'un séjour est calculé par l'API (`backend/services/Tarifs.js`, `GET /api/residences/:id/devis`) : la fiche résidence et la page de réservation affichent ce devis, la réservation enregistre le même montant et son détail (`reservations.tarification`).
 - Liens « Courte durée », « Longue durée », « Résidences de standing » du pied de page : `/residences?sejour=court|long|standing` (standing = le quart le plus cher du catalogue).
 
+### Facture et reçu de séjour
+- Dès le premier paiement (acompte), le voyageur ouvre son document depuis « Mes réservations » et le partenaire depuis la réservation (« Facture / reçu ») ; bouton « Imprimer ou enregistrer en PDF ».
+- Émis par l'entreprise qui propose la résidence : **Facture** si elle a renseigné sa raison sociale et son n° de compte contribuable (Paramètres → Informations légales, ouvert aux partenaires), sinon **Reçu de paiement**.
+- Numéro chronologique par entreprise et par année (`BR-AAAA-00001`), attribué à la première émission puis figé ; le voyageur peut d'abord indiquer l'entreprise à facturer (mission, ONG…).
+- Détail : nuits par tarif, réduction, paiements (acompte, solde, moyen, référence), remboursements, reste à régler, statut (acquittée, partiellement réglée, séjour annulé). `backend/services/FactureService.js`.
+
 ### Synchronisation des calendriers (Airbnb, Booking…)
 - Dans **Calendrier**, en ouvrant une résidence : « Synchroniser avec Airbnb, Booking… ».
 - **Export** : un lien secret `…/api/calendrier/<jeton>.ics` par résidence, à coller dans Airbnb ou Booking ; leurs calendriers bloquent alors les séjours BABI (confirmés et demandes en cours). Aucune donnée personnelle dans le fichier. Le lien peut être remplacé (l'ancien cesse de fonctionner).

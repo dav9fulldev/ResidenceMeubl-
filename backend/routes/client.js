@@ -33,6 +33,7 @@ const emailValide = (email) => {
 };
 
 const MessageService = require('../services/MessageService');
+const FactureService = require('../services/FactureService');
 
 // Messagerie : 30 messages par 15 minutes
 const messageLimiter = rateLimit({
@@ -44,7 +45,7 @@ const messageLimiter = rateLimit({
 });
 
 const gererErreur = (res, error, contexte) => {
-  if (error instanceof MessageService.ErreurMessage) return res.status(error.status).json({ success: false, message: error.message });
+  if (error instanceof MessageService.ErreurMessage || error instanceof FactureService.ErreurFacture) return res.status(error.status).json({ success: false, message: error.message });
   if (error instanceof ReservationService.ErreurClient || error instanceof PaymentService.ErreurPaiement || error instanceof ClientService.ErreurClient) {
     return res.status(error.status).json({ success: false, message: error.message });
   }
@@ -184,6 +185,28 @@ router.post('/reservations/:id/annulation', requireClient, async (req, res) => {
     });
   } catch (error) {
     gererErreur(res, error, 'lors de la demande d\'annulation');
+  }
+});
+
+/**
+ * @route   GET /api/client/reservations/:id/facture        facture ou reçu (numéro attribué à la première émission)
+ * @route   PUT /api/client/reservations/:id/facturation    { societe, adresse, ncc } : avant l'émission
+ */
+router.get('/reservations/:id/facture', requireClient, async (req, res) => {
+  try {
+    const r = await MessageService.reservationVoyageur(req.params.id, req.client);
+    res.json({ success: true, data: await FactureService.document(r) });
+  } catch (error) {
+    gererErreur(res, error, 'lors de la préparation de la facture');
+  }
+});
+
+router.put('/reservations/:id/facturation', requireClient, async (req, res) => {
+  try {
+    const r = await MessageService.reservationVoyageur(req.params.id, req.client);
+    res.json({ success: true, data: await FactureService.definirFacturation(r, req.body || {}) });
+  } catch (error) {
+    gererErreur(res, error, 'lors de l\'enregistrement des coordonnées de facturation');
   }
 });
 

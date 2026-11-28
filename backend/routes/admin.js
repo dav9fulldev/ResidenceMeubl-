@@ -19,6 +19,7 @@ const ReservationService = require('../services/ReservationService');
 const Verification = require('../services/VerificationService');
 const MessageService = require('../services/MessageService');
 const CalendrierService = require('../services/CalendrierService');
+const FactureService = require('../services/FactureService');
 
 // Limiter les tentatives de connexion (anti force brute)
 const loginLimiter = rateLimit({
@@ -36,6 +37,7 @@ const gererErreur = (res, error, contexte) => {
   }
   if (error instanceof EntrepriseService.ErreurEntreprise) return res.status(error.status).json({ success: false, message: error.message });
   if (error instanceof MessageService.ErreurMessage) return res.status(error.status).json({ success: false, message: error.message });
+  if (error instanceof FactureService.ErreurFacture) return res.status(error.status).json({ success: false, message: error.message });
   if (error instanceof CalendrierService.ErreurCalendrier) return res.status(error.status).json({ success: false, message: error.message });
   console.error(`Erreur ${contexte}:`, error);
   return res.status(500).json({ success: false, message: `Erreur ${contexte}` });
@@ -250,6 +252,18 @@ router.get('/indisponibilites', async (req, res) => {
  * @route   POST /api/admin/reservations/:id/messages      { texte }
  * @desc    Messagerie avec les voyageurs
  */
+/**
+ * @route   GET /api/admin/reservations/:id/facture
+ * @desc    Facture ou reçu d'un séjour payé (le même document que celui du client)
+ */
+router.get('/reservations/:id/facture', async (req, res) => {
+  try {
+    res.json({ success: true, data: await FactureService.document(await MessageService.reservationPartenaire(req.params.id)) });
+  } catch (error) {
+    gererErreur(res, error, 'lors de la préparation de la facture');
+  }
+});
+
 router.get('/messages', async (req, res) => {
   try {
     res.json({ success: true, data: await MessageService.conversationsPartenaire() });
