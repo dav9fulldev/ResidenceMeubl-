@@ -10,6 +10,8 @@ const octets = (base64) => {
 };
 const pris = typeof window !== 'undefined' && 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
 const ios = typeof navigator !== 'undefined' && /iphone|ipad|ipod/i.test(navigator.userAgent);
+// Notifications bloquées pour ce site (refus précédent, ou navigation privée : Chrome refuse sans demander)
+const AIDE_REFUS = 'Les notifications sont bloquées pour ce site. Cliquez sur l\'icône à gauche de l\'adresse (cadenas ou réglages), mettez « Notifications » sur « Autoriser », puis rechargez la page. En navigation privée, Chrome les refuse toujours : ouvrez l\'espace partenaire dans une fenêtre normale ou dans l\'application installée.';
 const installee = typeof window !== 'undefined' && (window.matchMedia?.('(display-mode: standalone)').matches || window.navigator.standalone === true);
 
 /** Activer les notifications (nouvelle réservation, message, acompte, annulation) sur cet appareil. */
@@ -40,7 +42,7 @@ const NotificationsAppareil = () => {
     setEnCours(true); setMessage({ texte: '', erreur: false });
     try {
       const permission = await Notification.requestPermission();
-      if (permission !== 'granted') throw new Error('Notifications refusées : autorisez-les pour ce site dans les réglages du navigateur ou du téléphone.');
+      if (permission !== 'granted') throw new Error(AIDE_REFUS);
       const reg = await enregistrement();
       const abonnement = (await reg.pushManager.getSubscription())
         || await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: octets(etat.cle) });
@@ -93,6 +95,7 @@ const NotificationsAppareil = () => {
         : 'Ce navigateur ne permet pas les notifications. Essayez Chrome, Edge, Firefox ou Safari récent, ou installez l\'application.'}</p>}
       {pris && etat.charge && (
         <>
+          {!etat.actif && Notification.permission === 'denied' && <p className="params-erreur" role="note">{AIDE_REFUS}</p>}
           <p><b>{etat.actif ? 'Activées sur cet appareil.' : 'Désactivées sur cet appareil.'}</b> {etat.appareils > 0 && `${etat.appareils} appareil${etat.appareils > 1 ? 's' : ''} reçoivent vos notifications.`}</p>
           <div className="params-actions-ligne">
             {etat.actif
@@ -100,11 +103,11 @@ const NotificationsAppareil = () => {
                 <button type="button" className="adm-btn" onClick={essai} disabled={enCours}><FaPaperPlane /> Envoyer un essai</button>
                 <button type="button" className="adm-btn" onClick={desactiver} disabled={enCours}><FaBellSlash /> Désactiver sur cet appareil</button>
               </>
-              : <button type="button" className="adm-btn principal" onClick={activer} disabled={enCours || !etat.cle}><FaBell /> Activer les notifications</button>}
+              : <button type="button" className="adm-btn principal" onClick={activer} disabled={enCours || !etat.cle || Notification.permission === 'denied'}><FaBell /> Activer les notifications</button>}
           </div>
         </>
       )}
-      {message.texte && <p className={message.erreur ? 'params-erreur' : 'params-note'} role="status">{message.texte}</p>}
+      {message.texte && message.texte !== AIDE_REFUS && <p className={message.erreur ? 'params-erreur' : 'params-note'} role="status">{message.texte}</p>}
     </div>
   );
 };
