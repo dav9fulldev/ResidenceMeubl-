@@ -6,8 +6,10 @@ import { useResidences } from '../context/ResidencesContext';
 import ResidenceCard from '../components/ResidenceCard';
 import useEtablissement from '../hooks/useEtablissement';
 import './Favorites.css';
+import useSeo from '../hooks/useSeo';
 
 const Favorites = () => {
+  useSeo({ titre: 'Mes favoris', indexer: false });
   const { favorites, favoriteIds, surCompte } = useFavorites();
   const { loading } = useResidences();
   const { email: EMAIL } = useEtablissement();

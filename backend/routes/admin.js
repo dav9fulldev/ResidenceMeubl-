@@ -17,6 +17,7 @@ const Tenant = require('../services/Tenant');
 const EntrepriseService = require('../services/EntrepriseService');
 const ReservationService = require('../services/ReservationService');
 const Verification = require('../services/VerificationService');
+const MessageService = require('../services/MessageService');
 
 // Limiter les tentatives de connexion (anti force brute)
 const loginLimiter = rateLimit({
@@ -33,6 +34,7 @@ const gererErreur = (res, error, contexte) => {
     return res.status(400).json({ success: false, message: error.message });
   }
   if (error instanceof EntrepriseService.ErreurEntreprise) return res.status(error.status).json({ success: false, message: error.message });
+  if (error instanceof MessageService.ErreurMessage) return res.status(error.status).json({ success: false, message: error.message });
   console.error(`Erreur ${contexte}:`, error);
   return res.status(500).json({ success: false, message: `Erreur ${contexte}` });
 };
@@ -162,6 +164,51 @@ router.get('/plateforme/apercu', superAdmin, async (req, res) => {
     });
   } catch (error) {
     gererErreur(res, error, 'lors du calcul de la vue d\'ensemble');
+  }
+});
+
+/**
+ * @route   GET  /api/admin/messages                       conversations de l'entreprise
+ * @route   GET  /api/admin/messages/non-lus               { total } (pastille du menu)
+ * @route   GET  /api/admin/reservations/:id/messages      fil d'une réservation (marqué lu)
+ * @route   POST /api/admin/reservations/:id/messages      { texte }
+ * @desc    Messagerie avec les voyageurs
+ */
+router.get('/messages', async (req, res) => {
+  try {
+    res.json({ success: true, data: await MessageService.conversationsPartenaire() });
+  } catch (error) {
+    gererErreur(res, error, 'lors de la lecture des conversations');
+  }
+});
+
+router.get('/messages/non-lus', async (req, res) => {
+  try {
+    res.json({ success: true, data: { total: await MessageService.nonLusPartenaire() } });
+  } catch (error) {
+    gererErreur(res, error, 'lors du comptage des messages');
+  }
+});
+
+router.get('/reservations/:id/messages', async (req, res) => {
+  try {
+    const r = await MessageService.reservationPartenaire(req.params.id);
+    res.json({ success: true, data: { ...(await MessageService.fil(r, 'partenaire')), voyageur: r.voyageur?.prenom ? r.voyageur : { prenom: r.client.prenom, nom: r.client.nom } } });
+  } catch (error) {
+    gererErreur(res, error, 'lors de la lecture des messages');
+  }
+});
+
+router.post('/reservations/:id/messages', async (req, res) => {
+  try {
+    const r = await MessageService.reservationPartenaire(req.params.id);
+    // Nom affiché au voyageur : l'entreprise (et le prénom du gestionnaire s'il est connu)
+    const u = req.admin.uid ? await EntrepriseService.utilisateur(req.admin.uid) : null;
+    const nom = [u?.prenom, Settings.etablissement().nom].filter(Boolean).join(' · ');
+    const { message } = await MessageService.ecrire(r, 'partenaire', nom, req.body?.texte);
+    res.status(201).json({ success: true, data: message });
+  } catch (error) {
+    gererErreur(res, error, 'lors de l\'envoi du message');
   }
 });
 

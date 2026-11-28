@@ -1,8 +1,8 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { useSearchParams } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import {
   FaCheck, FaTimes, FaSyncAlt, FaSearch, FaArrowLeft, FaEnvelope, FaPhone, FaChevronRight,
-  FaUndo, FaExclamationTriangle,
+  FaUndo, FaExclamationTriangle, FaComments,
 } from 'react-icons/fa';
 import { useResidences } from '../context/ResidencesContext';
 import './AdminReservations.css';
@@ -305,6 +305,7 @@ const AdminReservations = () => {
           </dl>
 
           <div className="resa-contact">
+            <Link className="adm-btn principal" to={`/admin/messages?reservation=${encodeURIComponent(selection.id)}`}><FaComments /> Message</Link>
             <a className="adm-btn" href={`mailto:${selection.client.email}`}><FaEnvelope /> {selection.client.email}</a>
             <a className="adm-btn" href={`tel:${selection.client.telephone}`}><FaPhone /> {selection.client.telephone}</a>
           </div>

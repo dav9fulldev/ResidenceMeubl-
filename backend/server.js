@@ -139,7 +139,8 @@ app.use(express.urlencoded({ extended: false, limit: '100kb' }));
 // ✅ Limiter les requêtes globales pour protéger contre le spam
 const globalLimiter = rateLimit({
   keyGenerator: cleLimite, // IP réelle du visiteur (voir middleware/clientIp.js)
-  skip: (req) => process.env.NODE_ENV === 'test' || req.path.startsWith('/photos/'), // photos : servies en cache, sans limite
+  // photos : servies en cache ; référencement : relayé par Vercel (une seule adresse IP pour tous les robots)
+  skip: (req) => process.env.NODE_ENV === 'test' || req.path.startsWith('/photos/') || req.path.startsWith('/seo/'),
   windowMs: 15 * 60 * 1000, // 15 minutes
   max: 100, // max 100 requêtes par IP
   message: { 
@@ -191,6 +192,8 @@ app.use('/api/admin/revenus', financeRoutes.entreprise);
 app.use('/api/admin', adminRoutes);
 app.use('/api/entreprises', require('./routes/entreprises'));
 app.use('/api/client', clientRoutes);
+// Référencement : robots.txt, plan du site, aperçus pour les réseaux sociaux (relayés par Vercel)
+app.use('/api/seo', require('./routes/seo'));
 
 // ✅ Route de santé
 // Vérifie aussi la base : un service de surveillance (ex. UptimeRobot) peut alerter sur un 503

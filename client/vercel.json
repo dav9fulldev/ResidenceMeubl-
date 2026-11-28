@@ -2,6 +2,10 @@
   "buildCommand": "npm run build",
   "outputDirectory": "dist",
   "rewrites": [
+    {"source": "/robots.txt", "destination": "https://sankofart-residence-api.onrender.com/api/seo/robots.txt"},
+    {"source": "/sitemap.xml", "destination": "https://sankofart-residence-api.onrender.com/api/seo/sitemap.xml"},
+    {"source": "/residence/:id", "has": [{"type": "header", "key": "user-agent", "value": ".*(facebookexternalhit|Facebot|WhatsApp|Twitterbot|LinkedInBot|Slackbot|TelegramBot|Discordbot|Pinterest|SkypeUriPreview|redditbot|Applebot|Snapchat).*"}], "destination": "https://sankofart-residence-api.onrender.com/api/seo/apercu?chemin=/residence/:id"},
+    {"source": "/:page(residences|devenir-partenaire|conditions|confidentialite|mentions-legales)", "has": [{"type": "header", "key": "user-agent", "value": ".*(facebookexternalhit|Facebot|WhatsApp|Twitterbot|LinkedInBot|Slackbot|TelegramBot|Discordbot|Pinterest|SkypeUriPreview|redditbot|Applebot|Snapchat).*"}], "destination": "https://sankofart-residence-api.onrender.com/api/seo/apercu?chemin=/:page"},
     { "source": "/(.*)", "destination": "/index.html" }
   ],
   "headers": [

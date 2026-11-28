@@ -13,6 +13,23 @@
   margin-bottom: 40px;
 }
 
+.footer-logo {
+  display: inline-block;
+  margin-bottom: 12px;
+  line-height: 0;
+}
+
+.footer-logo img {
+  width: 72px;
+  height: auto;
+  display: block;
+}
+
+/* Page qui se termine par un bandeau pleine largeur (accueil) : pas de bande vide avant le pied de page */
+.App:has(.cta:last-child) .footer {
+  margin-top: 0;
+}
+
 .footer-nom {
   margin: 0 0 8px;
   font-family: var(--font-titre);

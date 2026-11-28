@@ -1,0 +1,67 @@
+/* Messagerie du partenaire : liste des conversations + fil */
+.msg-grille {
+  display: grid;
+  grid-template-columns: minmax(260px, 340px) 1fr;
+  gap: 16px;
+  align-items: start;
+}
+
+.msg-liste { padding: 6px; max-height: 70vh; overflow-y: auto; }
+.msg-liste ul { list-style: none; margin: 0; padding: 0; }
+
+.msg-item {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  text-align: left;
+  padding: 10px 12px;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  cursor: pointer;
+}
+
+.msg-item:hover { background: var(--overlay-hover, rgba(18, 40, 76, 0.06)); }
+.msg-item.actif { background: var(--gold-soft); }
+.msg-item:focus-visible { outline: 2px solid var(--gold); outline-offset: -2px; }
+
+.msg-item-haut { display: flex; justify-content: space-between; gap: 8px; }
+.msg-item-date { font-size: 0.75rem; color: var(--text-muted); white-space: nowrap; }
+.msg-item-residence { font-size: 0.78rem; color: var(--text-muted); }
+.msg-item-extrait {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 0.85rem;
+  color: var(--text-muted);
+  overflow: hidden;
+}
+.msg-item.non-lu .msg-item-extrait { color: var(--text); font-weight: 600; }
+.msg-item-extrait { white-space: nowrap; text-overflow: ellipsis; }
+
+.msg-fil { padding: 16px 18px; min-height: 320px; }
+.msg-fil-entete { display: flex; gap: 10px; align-items: flex-start; margin-bottom: 12px; }
+.msg-fil-entete h2 { margin: 0; font-size: 1.1rem; }
+.msg-fil-entete p { margin: 2px 0 0; font-size: 0.85rem; color: var(--text-muted); }
+.msg-retour {
+  display: none;
+  border: 0;
+  background: transparent;
+  color: var(--text);
+  padding: 6px;
+  cursor: pointer;
+}
+
+.msg-vide { color: var(--text-muted); font-size: 0.9rem; padding: 12px; margin: 0; }
+.msg-choisir { display: flex; align-items: center; gap: 8px; justify-content: center; min-height: 280px; }
+
+@media (max-width: 820px) {
+  .msg-grille { grid-template-columns: 1fr; }
+  .msg-grille.fil-ouvert .msg-liste { display: none; }
+  .msg-grille:not(.fil-ouvert) .msg-fil { display: none; }
+  .msg-retour { display: inline-flex; }
+  .msg-liste { max-height: none; }
+}

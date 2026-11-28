@@ -3065,3 +3065,91 @@ test('sauvegarde : export complet chiffré, illisible sans la phrase secrète, r
   const premiere = relu.split('\n').map(l => EJSON.parse(l, { relaxed: false })).find(l => l.c === 'reservations');
   assert.ok(premiere.d.dateCreation instanceof Date);
 });
+
+test('référencement : robots.txt, plan du site, aperçus pour les réseaux sociaux', async () => {
+  const avant = process.env.FRONTEND_URL;
+  process.env.FRONTEND_URL = 'https://babi.example.ci/,https://autre.example.ci';
+  try {
+    const robots = await fetch(`${baseUrl}/api/seo/robots.txt`).then(r => r.text());
+    assert.match(robots, /Disallow: \/admin/);
+    assert.match(robots, /Sitemap: https:\/\/babi\.example\.ci\/sitemap\.xml/);
+
+    const plan = await fetch(`${baseUrl}/api/seo/sitemap.xml`);
+    assert.equal(plan.status, 200);
+    assert.match(plan.headers.get('content-type'), /xml/);
+    const xml = await plan.text();
+    assert.match(xml, /<loc>https:\/\/babi\.example\.ci\/residences<\/loc>/);
+    assert.match(xml, /<loc>https:\/\/babi\.example\.ci\/residence\/1<\/loc>/);
+    assert.ok(!xml.includes('/admin'));
+
+    const fiche = await fetch(`${baseUrl}/api/seo/apercu?chemin=/residence/1`);
+    assert.equal(fiche.status, 200);
+    const html = await fiche.text();
+    assert.match(html, /<meta property="og:title" content="[^"]+\| /);
+    assert.match(html, /og:url" content="https:\/\/babi\.example\.ci\/residence\/1"/);
+    assert.match(html, /FCFA la nuit/);
+    assert.equal((await fetch(`${baseUrl}/api/seo/apercu?chemin=/residence/999999`)).status, 404);
+    assert.equal((await fetch(`${baseUrl}/api/seo/apercu?chemin=/admin`)).status, 404);
+    const page = await fetch(`${baseUrl}/api/seo/apercu?chemin=/residences`).then(r => r.text());
+    assert.match(page, /Nos résidences meublées/);
+    // Rien n'est interprété : le chemin est seulement comparé
+    assert.equal((await fetch(`${baseUrl}/api/seo/apercu?chemin=${encodeURIComponent('/"><script>')}`)).status, 404);
+  } finally {
+    process.env.FRONTEND_URL = avant;
+    if (avant === undefined) delete process.env.FRONTEND_URL;
+  }
+});
+
+test('messagerie : voyageur ↔ partenaire par réservation, non lus, emails limités, alerte paiement hors site, accès contrôlé', async (t) => {
+  const emails = ReservationService.emailService;
+  const original = emails.sendNouveauMessage;
+  const envoyes = [];
+  emails.sendNouveauMessage = async (r, m, dest) => { envoyes.push({ dest, texte: m.texte }); };
+  t.after(() => { emails.sendNouveauMessage = original; });
+
+  const { id, headersAdmin, headersClient } = await reservationConfirmee(1, 700, 703, 'messagerie@example.com');
+  // La résidence 1 a été confiée à une autre entreprise plus haut : réservation rattachée à la plateforme
+  await db.collection('reservations').updateOne({ id }, { $set: { entrepriseId: 'babi' } });
+  const url = `/api/client/reservations/${id}/messages`;
+
+  assert.equal((await api(url, { method: 'POST', headers: headersClient, body: { texte: '   ' } })).status, 400);
+  assert.equal((await api(url, { method: 'POST', headers: headersClient, body: { texte: 'x'.repeat(2001) } })).status, 400);
+  const m1 = await api(url, { method: 'POST', headers: headersClient, body: { texte: 'Bonjour, peut-on arriver à 22 h ?' } });
+  assert.equal(m1.status, 201, JSON.stringify(m1.body));
+  assert.equal(m1.body.data.alerte, false);
+  await api(url, { method: 'POST', headers: headersClient, body: { texte: 'Et y a-t-il un parking ?' } });
+  assert.deepEqual(envoyes.map(e => e.dest), ['partenaire'], 'un seul email pour deux messages rapprochés');
+
+  // Partenaire : conversation et pastille
+  assert.equal((await api('/api/admin/messages/non-lus', { headers: headersAdmin })).body.data.total, 2);
+  const conv = (await api('/api/admin/messages', { headers: headersAdmin })).body.data.find(c => c.reservationId === id);
+  assert.equal(conv.nonLus, 2);
+  assert.match(conv.dernier.texte, /parking/);
+  const fil = await api(`/api/admin/reservations/${id}/messages`, { headers: headersAdmin });
+  assert.equal(fil.body.data.messages.length, 2);
+  assert.equal((await api('/api/admin/messages/non-lus', { headers: headersAdmin })).body.data.total, 0, 'lus à l\'ouverture');
+
+  // Réponse avec un numéro et un moyen de paiement : signalée au voyageur
+  const rep = await api(`/api/admin/reservations/${id}/messages`, { method: 'POST', headers: headersAdmin, body: { texte: 'Oui. Envoyez l\'acompte par Wave au 07 08 09 10 11.' } });
+  assert.equal(rep.status, 201);
+  assert.equal(rep.body.data.alerte, true);
+  assert.deepEqual(envoyes.map(e => e.dest), ['partenaire', 'voyageur']);
+  const vue = (await api('/api/client/reservations', { headers: headersClient })).body.data.find(r => r.id === id);
+  assert.equal(vue.messagesNonLus, 1);
+  const filClient = (await api(url, { headers: headersClient })).body.data;
+  assert.equal(filClient.messages.length, 3);
+  assert.equal(filClient.messages[2].auteur, 'partenaire');
+  assert.equal(filClient.messages[0].lu, true, 'le voyageur voit que le partenaire a lu');
+  assert.equal((await api('/api/client/reservations', { headers: headersClient })).body.data.find(r => r.id === id).messagesNonLus, 0);
+
+  // Accès : autre voyageur, autre réservation, sans jeton
+  const autre = await reservationConfirmee(1, 710, 713, 'autre-voyageur@example.com');
+  assert.equal((await api(url, { headers: autre.headersClient })).status, 403);
+  assert.equal((await api(url)).status, 401);
+  assert.equal((await api('/api/admin/reservations/RES_inexistante/messages', { headers: headersAdmin })).status, 404);
+
+  // Séjour terminé depuis plus d'un mois : conversation fermée
+  await db.collection('reservations').updateOne({ id }, { $set: { 'dates.arrivee': jourDansNJours(-45), 'dates.depart': jourDansNJours(-40) } });
+  assert.equal((await api(url, { method: 'POST', headers: headersClient, body: { texte: 'Merci !' } })).status, 409);
+  assert.equal((await api(url, { headers: headersClient })).body.data.ouverte, false);
+});

@@ -2,7 +2,7 @@ import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { NavLink, Outlet, useNavigate, useLocation } from 'react-router-dom';
 import {
   FaChartPie, FaChartLine, FaCalendarAlt, FaHome, FaSignOutAlt, FaExternalLinkAlt,
-  FaMoon, FaSun, FaDownload, FaTimes, FaCog, FaRegCalendarCheck, FaBuilding, FaHourglassHalf, FaShieldAlt, FaCoins, FaUsers, FaStar, FaRocket, FaUserFriends,
+  FaMoon, FaSun, FaDownload, FaTimes, FaCog, FaRegCalendarCheck, FaBuilding, FaHourglassHalf, FaShieldAlt, FaCoins, FaUsers, FaStar, FaRocket, FaUserFriends, FaComments,
 } from 'react-icons/fa';
 import { API_ENDPOINTS } from '../../config/api';
 import { CompteContext } from '../../context/CompteContext';
@@ -32,6 +32,7 @@ const TITRES = {
   '/admin/visibilite': 'Visibilité',
   '/admin/boosters': 'Boosters',
   '/admin/equipe': 'Équipe',
+  '/admin/messages': 'Messages',
 };
 
 /**
@@ -73,13 +74,23 @@ const AdminLayout = () => {
 
   // L'administrateur de la plateforme n'a pas de pages de gestion : il arrive sur la vue d'ensemble de la plateforme
   useEffect(() => {
-    const GESTION = ['/admin/dashboard', '/admin/reservations', '/admin/calendrier', '/admin/residences', '/admin/statistiques', '/admin/revenus', '/admin/equipe'];
+    const GESTION = ['/admin/dashboard', '/admin/reservations', '/admin/messages', '/admin/calendrier', '/admin/residences', '/admin/statistiques', '/admin/revenus', '/admin/equipe'];
     if (compte?.superAdmin && GESTION.includes(location.pathname)) navigate('/admin/plateforme', { replace: true });
     if (compte && !compte.superAdmin && ['/admin/plateforme', '/admin/entreprises', '/admin/utilisateurs', '/admin/boosters', '/admin/verifications', '/admin/finances'].includes(location.pathname)) navigate('/admin/dashboard', { replace: true });
   }, [compte, location.pathname, navigate]);
   const { theme, toggleTheme } = useTheme();
   const { installee, peutInstaller, ios, installer } = useInstallPrompt();
   const { aTraiter } = useAdminReservations();
+  // Messages non lus des voyageurs (pastille) : relu toutes les minutes, à chaque page et après lecture
+  const [messagesNonLus, setMessagesNonLus] = useState(0);
+  useEffect(() => {
+    if (!compte || compte.superAdmin) return undefined;
+    const lire = () => adminRequest(API_ENDPOINTS.admin.unreadMessages).then(r => setMessagesNonLus(r.data.total)).catch(() => {});
+    lire();
+    const minuterie = setInterval(() => { if (document.visibilityState === 'visible') lire(); }, 60000);
+    window.addEventListener('babi:messages-lus', lire);
+    return () => { clearInterval(minuterie); window.removeEventListener('babi:messages-lus', lire); };
+  }, [compte, adminRequest, location.pathname]);
   const [aideIOS, setAideIOS] = useState(false);
 
   // Titre de l'onglet / de l'application
@@ -117,6 +128,7 @@ const AdminLayout = () => {
   ] : [
     { to: '/admin/dashboard', icone: <FaChartPie />, texte: 'Vue d\'ensemble', court: 'Aperçu', section: 'Gestion' },
     { to: '/admin/reservations', icone: <FaCalendarAlt />, texte: 'Réservations', badge: aTraiter, section: 'Gestion' },
+    { to: '/admin/messages', icone: <FaComments />, texte: 'Messages', badge: messagesNonLus, section: 'Gestion' },
     { to: '/admin/calendrier', icone: <FaRegCalendarCheck />, texte: 'Calendrier', section: 'Gestion' },
     { to: '/admin/residences', icone: <FaHome />, texte: 'Résidences', section: 'Gestion' },
     { to: '/admin/clients', icone: <FaUsers />, texte: 'Clients', section: 'Gestion', mobile: false },

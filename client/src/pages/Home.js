@@ -7,6 +7,7 @@ import { useResidences } from '../context/ResidencesContext';
 import ResidenceCard from '../components/ResidenceCard';
 import useEtablissement from '../hooks/useEtablissement';
 import './Home.css';
+import useSeo from '../hooks/useSeo';
 
 // Vidéo légère sur téléphone (720p, ~1 Mo), plus nette sur ordinateur (1080p, ~2,4 Mo), sans son
 const VIDEO_MOBILE = '/videos/hero-mobile.mp4';
@@ -84,6 +85,7 @@ const HeroVideo = () => {
 };
 
 const Home = () => {
+  useSeo({});
   const navigate = useNavigate();
   const { residences } = useResidences();
   const etab = useEtablissement();

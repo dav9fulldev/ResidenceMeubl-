@@ -98,6 +98,18 @@ Les statuts « Réservé » / « Occupé » des résidences se calculent automat
 - Changer les conditions : modifier `client/src/pages/Legal.js` et, si le changement est important, la date de version dans ce fichier **et** dans `backend/services/Conditions.js`.
 - Les textes sont une base de travail : à faire relire par un juriste avant l'ouverture au public.
 
+### Messagerie voyageur ↔ partenaire
+- Une conversation par réservation, de la demande jusqu'à 30 jours après le départ. Le voyageur écrit depuis « Mes réservations » (« Écrire au partenaire »), le partenaire depuis **Messages** dans son espace (ou le bouton « Message » d'une réservation).
+- Pastilles de messages non lus (menu du partenaire, carte de la réservation du voyageur), accusé de lecture, rafraîchissement automatique.
+- L'autre partie est prévenue par email, au plus une fois toutes les 15 minutes par conversation (email du client ; email des alertes de l'entreprise).
+- Rappel permanent « ne payez jamais en dehors du site » ; un message qui contient un numéro, un email ou un moyen de paiement (Wave, Orange Money, virement…) est signalé au voyageur (il n'est pas bloqué).
+- Texte de 2 000 caractères au maximum, 30 messages par 15 minutes ; collections `messages` et `conversations`.
+
+### Référencement
+- `/sitemap.xml` et `/robots.txt` sont générés par l'API (`backend/routes/seo.js`, adresse du site tirée de `FRONTEND_URL`) et relayés par Vercel (`client/vercel.json`). Déclarer `https://<site>/sitemap.xml` dans Google Search Console.
+- Liens partagés sur WhatsApp, Facebook, X, LinkedIn, Telegram… : Vercel envoie à leurs robots une page d'aperçu (titre, prix, description, photo de la résidence). Accueil : balises Open Graph dans `index.html` (adresse fournie par Vercel au build, ou `SITE_URL`).
+- Chaque page a son titre, sa description et son adresse canonique ; les fiches résidences portent les données structurées schema.org (`Accommodation` : prix, équipements, note des avis). Réservation, favoris et espace client ne sont pas indexés.
+
 ### Surveillance des erreurs
 - Toute réponse 5xx de l'API, et toute erreur non gérée du serveur, est enregistrée dans la collection `incidents` (route, message, nombre, première et dernière fois) et envoyée par email à la plateforme.
 - Même erreur : un seul email par heure (les répétitions sont comptées) ; 20 emails par jour au maximum.

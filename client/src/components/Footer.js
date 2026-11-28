@@ -25,6 +25,9 @@ const Footer = () => {
       <div className="container">
         <div className="footer-content">
           <div className="footer-section footer-marque">
+            <Link to="/" className="footer-logo" aria-label={`${etab.nom} : accueil`}>
+              <img src="/images/logo-babi-clair.svg" alt="" width="72" height="60" loading="lazy" />
+            </Link>
             <p className="footer-nom">{etab.nom}</p>
             {etab.slogan && <p className="footer-slogan">{etab.slogan}</p>}
             {reseaux.length > 0 && (

@@ -595,6 +595,46 @@ class EmailService {
     }));
   }
 
+  // ---------- Messagerie ----------
+
+  /**
+   * Nouveau message dans la conversation d'une réservation (au plus un email par période, voir MessageService).
+   * destinataire : 'voyageur' (email du client) ou 'partenaire' (email des alertes de l'entreprise).
+   */
+  async sendNouveauMessage(r, message, destinataire) {
+    const res = r.residenceInfo || {};
+    const extrait = message.texte.length > 400 ? `${message.texte.slice(0, 400)}…` : message.texte;
+    const citation = `<blockquote style="margin:0 0 16px;padding:12px 16px;background:#F4F2EE;border-left:3px solid ${ACCENT};white-space:pre-wrap;">${esc(extrait)}</blockquote>`;
+    if (destinataire === 'voyageur') {
+      await this.envoyer({
+        to: r.client.email,
+        subject: `Nouveau message de ${this.nomEtablissement} · ${res.nom || 'votre réservation'}`,
+        html: this.gabarit({
+          titre: 'Vous avez un nouveau message',
+          prevue: extrait.slice(0, 120),
+          contenu: `<p style="margin:0 0 12px;">Bonjour ${esc(r.client.prenom)},</p>
+            <p style="margin:0 0 12px;"><strong>${esc(message.auteurNom || this.nomEtablissement)}</strong> vous a écrit au sujet de votre réservation à <strong>${esc(res.nom)}</strong> (réf. ${esc(r.id)}) :</p>
+            ${citation}
+            <p style="margin:0;">Répondez depuis « Mes réservations ». Pour votre sécurité, ne versez jamais d'argent en dehors du site.</p>`,
+          bouton: { texte: 'Lire et répondre', url: await this.lienGestion(r.client) },
+        }),
+      });
+      return;
+    }
+    await this.envoyer({
+      to: this.destinataireAdmin,
+      subject: `Message de ${r.client.prenom} ${r.client.nom} · ${res.nom || r.id}`,
+      html: this.gabarit({
+        titre: 'Nouveau message d\'un voyageur',
+        prevue: extrait.slice(0, 120),
+        contenu: `<p style="margin:0 0 12px;"><strong>${esc(r.client.prenom)} ${esc(r.client.nom)}</strong> vous a écrit au sujet de la réservation ${esc(r.id)} (${esc(res.nom)}, du ${date(r.dates.arrivee)} au ${date(r.dates.depart)}) :</p>
+          ${citation}
+          <p style="margin:0;">Répondez depuis votre espace partenaire : la conversation reste enregistrée avec la réservation.</p>`,
+        bouton: { texte: 'Répondre', url: `${urlSite()}/admin/messages?reservation=${encodeURIComponent(r.id)}` },
+      }),
+    });
+  }
+
   // ---------- Surveillance ----------
 
   /** Erreur serveur en production (voir Surveillance) : à la plateforme, ou à ALERTES_EMAIL. */

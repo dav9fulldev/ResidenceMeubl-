@@ -1,0 +1,134 @@
+/* Messagerie voyageur ↔ partenaire */
+.conv {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+}
+
+.conv-securite {
+  display: flex;
+  gap: 8px;
+  align-items: flex-start;
+  margin: 0;
+  padding: 8px 12px;
+  font-size: 0.82rem;
+  line-height: 1.45;
+  color: var(--text-muted);
+  background: var(--gold-soft);
+  border-radius: var(--rayon-petit, 10px);
+}
+
+.conv-securite svg { color: var(--gold-ink); flex-shrink: 0; margin-top: 2px; }
+
+.conv-fil {
+  list-style: none;
+  margin: 0;
+  padding: 4px 2px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  max-height: 420px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.conv-msg {
+  display: flex;
+  flex-direction: column;
+  max-width: 82%;
+  gap: 3px;
+}
+
+.conv-msg.mien { align-self: flex-end; align-items: flex-end; }
+.conv-msg.recu { align-self: flex-start; align-items: flex-start; }
+
+.conv-auteur {
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: var(--text-muted);
+}
+
+.conv-bulle {
+  margin: 0;
+  padding: 10px 14px;
+  border-radius: 16px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  line-height: 1.45;
+  font-size: 0.95rem;
+}
+
+.conv-msg.recu .conv-bulle {
+  background: var(--surface-2, #F1EEE7);
+  color: var(--text);
+  border-bottom-left-radius: 4px;
+}
+
+.conv-msg.mien .conv-bulle {
+  background: var(--green-deep, #12284C);
+  color: #fff;
+  border-bottom-right-radius: 4px;
+}
+
+.conv-meta {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 0.72rem;
+  color: var(--text-muted);
+}
+
+.conv-alerte {
+  display: flex;
+  gap: 6px;
+  margin: 2px 0 0;
+  font-size: 0.78rem;
+  line-height: 1.4;
+  color: #b45309;
+}
+
+.conv-alerte svg { flex-shrink: 0; margin-top: 2px; }
+
+.conv-vide {
+  margin: 0;
+  padding: 12px 0;
+  color: var(--text-muted);
+  font-size: 0.9rem;
+}
+
+.conv-saisie {
+  display: flex;
+  gap: 8px;
+  align-items: flex-end;
+}
+
+.conv-saisie textarea {
+  flex: 1;
+  min-width: 0;
+  resize: vertical;
+  min-height: 44px;
+  max-height: 200px;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+}
+
+.conv-envoyer {
+  flex-shrink: 0;
+  width: 44px;
+  height: 44px;
+  border: 0;
+  border-radius: 50%;
+  background: var(--green-deep, #12284C);
+  color: #fff;
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+}
+
+.conv-envoyer:disabled { opacity: 0.45; cursor: default; }
+.conv-envoyer:focus-visible { outline: 3px solid var(--gold); outline-offset: 2px; }
