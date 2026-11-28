@@ -29,6 +29,8 @@ async function connect(uri = process.env.MONGODB_URI, dbName = process.env.MONGO
     db.collection('avis').createIndex({ residenceId: 1, creeLe: -1 }),
     db.collection('avis').createIndex({ entrepriseId: 1, creeLe: -1 }),
     db.collection('incidents').createIndex({ derniereFois: -1 }),
+    db.collection('messages').createIndex({ reservationId: 1, creeLe: 1 }),
+    db.collection('conversations').createIndex({ entrepriseId: 1, 'dernier.le': -1 }),
     db.collection('reservations').createIndex({ 'client.email': 1 }),
     db.collection('utilisateurs').createIndex({ entrepriseId: 1 }),
     db.collection('verifications').createIndex({ statut: 1, soumiseLe: 1 }),

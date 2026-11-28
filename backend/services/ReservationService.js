@@ -213,7 +213,9 @@ class ReservationService {
     // Service de notation : note déjà donnée, ou possibilité de noter un séjour terminé
     const Avis = require('./AvisService');
     const notes = await Avis.pourReservations(docs.map(d => d.id));
-    return docs.map(d => ({ ...vueClient(d), maNote: notes.get(d.id) ?? null, peutNoter: !notes.has(d.id) && Avis.notable(d) }));
+    // Messagerie : messages du partenaire non lus
+    const nonLus = await require('./MessageService').nonLusVoyageur(docs.map(d => d.id));
+    return docs.map(d => ({ ...vueClient(d), maNote: notes.get(d.id) ?? null, peutNoter: !notes.has(d.id) && Avis.notable(d), messagesNonLus: nonLus[d.id] || 0 }));
   }
 
   /**

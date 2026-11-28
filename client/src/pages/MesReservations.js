@@ -1,12 +1,13 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
-import { FaSignOutAlt, FaEye, FaEyeSlash } from 'react-icons/fa';
+import { FaSignOutAlt, FaEye, FaEyeSlash, FaComments } from 'react-icons/fa';
 import { API_ENDPOINTS, apiRequest, getClientToken, setClientToken } from '../config/api';
 import PaiementAcompte, { preparerPaiementDirect } from '../components/PaiementAcompte';
 import { Etoiles, FormulaireAvis } from '../components/Avis';
 import { useFavorites } from '../context/FavoritesContext';
 import './MesReservations.css';
 import useSeo from '../hooks/useSeo';
+import Conversation from '../components/Conversation';
 
 const fcfa = (n) => `${Number(n).toLocaleString('fr-FR')} FCFA`;
 const dateCourte = (d) => new Date(d).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long' });
@@ -50,6 +51,16 @@ const oublierEmail = () => { try { localStorage.removeItem('clientEmail'); local
  *  - session expirée, email connu (appareil ou #email= des liens d'email) : le mot de passe seul ;
  *  - personne de connu : rien à remplir, invitation à découvrir les résidences.
  */
+/** Conversation d'une réservation avec le partenaire (fonctions stables pour le rafraîchissement). */
+const MessagesReservation = ({ id, token, onLu }) => {
+  const charger = useCallback(() => apiRequest(API_ENDPOINTS.client.messages(id), { token }).then(r => r.data), [id, token]);
+  const envoyer = useCallback((texte) => apiRequest(API_ENDPOINTS.client.messages(id), { method: 'POST', token, body: { texte } }).then(r => r.data), [id, token]);
+  const lu = useRef(onLu);
+  lu.current = onLu;
+  const surLu = useCallback(() => lu.current?.(), []);
+  return <Conversation charger={charger} envoyer={envoyer} moi="voyageur" interlocuteur="le partenaire" onLu={surLu} />;
+};
+
 const MesReservations = () => {
   useSeo({ titre: 'Mes réservations', indexer: false });
   const location = useLocation();
@@ -64,6 +75,7 @@ const MesReservations = () => {
   const [confirmationMdp, setConfirmationMdp] = useState('');
   const [voirMdp, setVoirMdp] = useState(false);
   const [noterId, setNoterId] = useState(null); // réservation en cours de notation
+  const [messagesId, setMessagesId] = useState(null); // conversation ouverte avec le partenaire
   const [jetonMdp, setJetonMdp] = useState(null); // lien « choisir mon mot de passe » reçu par email
   const [compte, setCompte] = useState(null); // compte connecté ; null pour un accès à une seule réservation
   const [limitee, setLimitee] = useState(false); // accès à une seule réservation (référence ou juste après réservation)
@@ -412,6 +424,18 @@ const MesReservations = () => {
                   <p><strong>Du {formatDate(r.dates.arrivee)} au {formatDate(r.dates.depart)}</strong> · {r.nombrePersonnes} pers.</p>
                   {r.voyageur && <p className="client-reservation-voyageur">Pour {r.voyageur.prenom} {r.voyageur.nom}</p>}
                   <p>{Number(r.prixTotal).toLocaleString('fr-FR')} FCFA · Réf. {r.id}</p>
+
+                  <div className="client-messages">
+                    <button type="button" className="btn btn-outline btn-sm" aria-expanded={messagesId === r.id}
+                      onClick={() => setMessagesId(id => (id === r.id ? null : r.id))}>
+                      <FaComments aria-hidden="true" /> {messagesId === r.id ? 'Fermer les messages' : 'Écrire au partenaire'}
+                      {r.messagesNonLus > 0 && messagesId !== r.id && <span className="client-messages-badge" aria-label={`${r.messagesNonLus} nouveau(x) message(s)`}>{r.messagesNonLus}</span>}
+                    </button>
+                    {messagesId === r.id && (
+                      <MessagesReservation id={r.id} token={token}
+                        onLu={() => setReservations(prev => prev.map(x => (x.id === r.id ? { ...x, messagesNonLus: 0 } : x)))} />
+                    )}
+                  </div>
 
                   {r.maNote && <p className="demande-info acceptee">Votre note : <Etoiles note={r.maNote} taille="petite" /> Merci pour votre avis.</p>}
                   {r.peutNoter && noterId !== r.id && (

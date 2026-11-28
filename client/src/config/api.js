@@ -42,6 +42,8 @@ export const API_ENDPOINTS = {
     hide: `${API_BASE_URL}/client/reservations/masquer`,
     requestCancellation: (id) => `${API_BASE_URL}/client/reservations/${id}/annulation`,
     review: (id) => `${API_BASE_URL}/client/reservations/${encodeURIComponent(id)}/avis`,
+    // Messagerie avec le partenaire
+    messages: (id) => `${API_BASE_URL}/client/reservations/${encodeURIComponent(id)}/messages`,
   },
   companies: {
     signup: `${API_BASE_URL}/entreprises/inscription`,
@@ -66,6 +68,10 @@ export const API_ENDPOINTS = {
     platformBoosters: (chemin = '') => `${API_BASE_URL}/admin/plateforme/boosters${chemin}`,
     // Partenaire : son équipe (plusieurs comptes par entreprise)
     team: (chemin = '') => `${API_BASE_URL}/admin/equipe${chemin}`,
+    // Messagerie avec les voyageurs
+    conversations: `${API_BASE_URL}/admin/messages`,
+    unreadMessages: `${API_BASE_URL}/admin/messages/non-lus`,
+    messages: (id) => `${API_BASE_URL}/admin/reservations/${encodeURIComponent(id)}/messages`,
     // Partenaire : ses clients (voyageurs qui ont réservé ses résidences)
     partnerClients: `${API_BASE_URL}/admin/clients`,
     users: (q = '') => `${API_BASE_URL}/admin/plateforme/utilisateurs${q ? `?q=${encodeURIComponent(q)}` : ''}`,

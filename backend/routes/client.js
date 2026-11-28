@@ -32,7 +32,19 @@ const emailValide = (email) => {
   return e.length <= 254 && EMAIL.test(e);
 };
 
+const MessageService = require('../services/MessageService');
+
+// Messagerie : 30 messages par 15 minutes
+const messageLimiter = rateLimit({
+  keyGenerator: cleLimite,
+  skip: () => process.env.NODE_ENV === 'test',
+  windowMs: 15 * 60 * 1000,
+  max: 30,
+  message: { success: false, message: 'Trop de messages envoyés, réessayez dans quelques minutes.' },
+});
+
 const gererErreur = (res, error, contexte) => {
+  if (error instanceof MessageService.ErreurMessage) return res.status(error.status).json({ success: false, message: error.message });
   if (error instanceof ReservationService.ErreurClient || error instanceof PaymentService.ErreurPaiement || error instanceof ClientService.ErreurClient) {
     return res.status(error.status).json({ success: false, message: error.message });
   }
@@ -172,6 +184,31 @@ router.post('/reservations/:id/annulation', requireClient, async (req, res) => {
     });
   } catch (error) {
     gererErreur(res, error, 'lors de la demande d\'annulation');
+  }
+});
+
+/**
+ * @route   GET  /api/client/reservations/:id/messages
+ * @route   POST /api/client/reservations/:id/messages   { texte }
+ * @desc    Messagerie avec le partenaire qui propose la résidence
+ */
+router.get('/reservations/:id/messages', requireClient, async (req, res) => {
+  try {
+    const r = await MessageService.reservationVoyageur(req.params.id, req.client);
+    res.json({ success: true, data: await MessageService.fil(r, 'voyageur') });
+  } catch (error) {
+    gererErreur(res, error, 'lors de la lecture des messages');
+  }
+});
+
+router.post('/reservations/:id/messages', messageLimiter, requireClient, async (req, res) => {
+  try {
+    const r = await MessageService.reservationVoyageur(req.params.id, req.client);
+    const nom = [r.client.prenom, r.client.nom].filter(Boolean).join(' ');
+    const { message } = await MessageService.ecrire(r, 'voyageur', nom, req.body?.texte);
+    res.status(201).json({ success: true, data: message });
+  } catch (error) {
+    gererErreur(res, error, 'lors de l\'envoi du message');
   }
 });
 
