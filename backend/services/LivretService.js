@@ -12,7 +12,7 @@ const Tenant = require('./Tenant');
  */
 const JOURS_AVANT = 2;
 const CHAMPS = {
-  adresse: 400, itineraire: 1500, arrivee: 1500, depart: 800,
+  adresse: 400, what3words: 80, itineraire: 1500, arrivee: 1500, depart: 800,
   wifiNom: 100, wifiCode: 100, regles: 2000, contacts: 800, infos: 2000,
 };
 
@@ -22,7 +22,12 @@ class ErreurLivret extends Error {
 
 const aujourdhui = () => new Date().toISOString().slice(0, 10);
 const plusJours = (jour, n) => new Date(Date.parse(`${jour}T00:00:00Z`) + n * 86400000).toISOString().slice(0, 10);
-const nettoyer = (donnees = {}) => Object.fromEntries(Object.entries(CHAMPS).map(([k, max]) => [k, String(donnees[k] ?? '').replace(/\r\n?/g, '\n').trim().slice(0, max)]));
+const nettoyer = (donnees = {}) => {
+  const l = Object.fromEntries(Object.entries(CHAMPS).map(([k, max]) => [k, String(donnees[k] ?? '').replace(/\r\n?/g, '\n').trim().slice(0, max)]));
+  // what3words : trois mots seulement (sinon vide)
+  l.what3words = l.what3words ? (require('./What3Words').normaliser(l.what3words) || '') : '';
+  return l;
+};
 const vide = (l) => !l || Object.keys(CHAMPS).every(k => !l[k]);
 
 const LivretService = {
@@ -78,11 +83,14 @@ const LivretService = {
     }
     const l = await this.livrets.findOne({ _id: Number(r.residenceId) });
     if (vide(l)) throw new ErreurLivret('Le partenaire n\'a pas encore préparé le livret d\'accueil de cette résidence.', 404);
+    // what3words : celui du livret, sinon celui relevé lors de la vérification de la résidence
+    const livret = nettoyer(l);
+    if (!livret.what3words) livret.what3words = (await db.collection('verifications').findOne({ _id: Number(r.residenceId) }, { projection: { w3w: 1 } }))?.w3w?.mots || '';
     const etab = Tenant.pour(r, () => require('./SettingsService').etablissement({ publique: true }));
     return {
       residence: { nom: r.residenceInfo?.nom || '', localisation: [r.residenceInfo?.localisation, r.residenceInfo?.quartier, r.residenceInfo?.ville].filter(Boolean).join(', ') },
       sejour: { arrivee: r.dates.arrivee, depart: r.dates.depart },
-      livret: nettoyer(l),
+      livret,
       partenaire: { nom: etab.nom, telephone: etab.telephone || '', whatsapp: etab.whatsapp || '', email: etab.email || '' },
       majLe: l.majLe || null,
     };

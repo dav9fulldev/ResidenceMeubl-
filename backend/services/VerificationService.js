@@ -146,6 +146,9 @@ class VerificationService {
       modifiable: !['en_verification', 'suspendue'].includes(statut),
       code: d.code,
       gps: d.gps,
+      // Adresse what3words du logement (carré de 3 m), et service disponible pour la saisie
+      w3w: d.w3w ? { ...d.w3w, lien: require('./What3Words').lien(d.w3w.mots) } : null,
+      w3wDisponible: require('./What3Words').configure(),
       documents: d.documents,
       preuves: d.preuves.map(p => ({ ...p, distanceM: distanceM(d.gps, p.gps) })),
       historique: d.historique,
@@ -169,13 +172,37 @@ class VerificationService {
     if (s === 'suspendue') throw new ErreurVerification('Cette résidence est suspendue : contactez BABI RESIDENCE', 409);
   }
 
-  async enregistrerGps(id, gps) {
+  /**
+   * Position du logement : coordonnées GPS ({ lat, lng }) ou adresse what3words ({ mots }).
+   * Avec what3words, la position vient de l'API (carré de 3 m) et doit être en Côte d'Ivoire ;
+   * avec des coordonnées, les trois mots correspondants sont ajoutés quand le service est configuré.
+   */
+  async enregistrerGps(id, gps = {}) {
     const r = await this.residence(id);
     this.verifierModifiable(r);
-    const g = lireGps(gps);
+    const W3W = require('./What3Words');
+    let g;
+    let w3w = null;
+    if (gps.mots) {
+      try {
+        const p = await W3W.versCoordonnees(gps.mots);
+        if (p.pays && p.pays !== 'CI') throw new ErreurVerification(`Ces trois mots désignent un lieu hors de Côte d'Ivoire (${p.lieuProche || p.pays}) : vérifiez-les`);
+        g = lireGps(p);
+        w3w = { mots: p.mots, lieuProche: p.lieuProche };
+      } catch (e) {
+        if (e instanceof W3W.ErreurW3W) throw new ErreurVerification(e.message, e.status);
+        throw e;
+      }
+    } else {
+      g = lireGps(gps);
+      if (g) {
+        const m = await W3W.versMots(g.lat, g.lng);
+        w3w = m ? { mots: m.mots, lieuProche: m.lieuProche } : null;
+      }
+    }
     if (!g) throw new ErreurVerification('Coordonnées GPS invalides');
     await this.dossierBrut(r);
-    await this.dossiers.updateOne({ _id: r.id }, { $set: { gps: { lat: g.lat, lng: g.lng } } });
+    await this.dossiers.updateOne({ _id: r.id }, { $set: { gps: { lat: g.lat, lng: g.lng }, w3w } });
     await this.apresChangementSensible(r, 'Position GPS modifiée');
     return this.dossier(id);
   }

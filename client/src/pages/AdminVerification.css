@@ -107,3 +107,10 @@
 .verifs-detail { position: relative; }
 .verifs-detail .cal-panneau-tete { padding-right: 48px; }
 .verifs-detail .resa-fermer { position: absolute; top: 16px; right: 16px; }
+
+/* what3words */
+.verif-w3w { margin-top: 12px; }
+.verif-w3w-champ { display: flex; align-items: center; gap: 4px; border: 1px solid var(--border); border-radius: 8px; padding: 0 10px; background: var(--surface); flex: 1 1 240px; }
+.verif-w3w-champ span { color: #E11F26; font-weight: 700; }
+.verif-w3w-champ input { border: 0; outline: 0; background: transparent; color: var(--text); font: inherit; padding: 9px 0; flex: 1; min-width: 0; }
+.verif-w3w-champ:focus-within { border-color: var(--gold); }

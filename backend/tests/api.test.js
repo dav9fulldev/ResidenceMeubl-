@@ -3570,3 +3570,61 @@ test('codes promo : créés par le partenaire, appliqués au devis et à la rés
   await db.collection('residences').deleteOne({ id: 9105 });
   await db.collection('codes_promo').deleteMany({});
 });
+
+test('what3words : position de vérification par trois mots (Côte d\'Ivoire uniquement), mots ajoutés aux coordonnées, livret', async (t) => {
+  const W3W = require('../services/What3Words');
+  const avant = process.env.W3W_API_KEY;
+  process.env.W3W_API_KEY = 'cle-de-test';
+  t.after(() => { if (avant === undefined) delete process.env.W3W_API_KEY; else process.env.W3W_API_KEY = avant; });
+  const appels = [];
+  t.mock.method(W3W, 'requete', async (chemin, params) => {
+    appels.push({ chemin, ...params });
+    if (chemin === 'convert-to-3wa') return { statut: 200, corps: { words: 'lampe.table.soleil', country: 'CI', nearestPlace: 'Abidjan' } };
+    if (params.words === 'mots.qui.nexistent') return { statut: 400, corps: { error: { code: 'BadWords', message: 'Invalid' } } };
+    if (params.words === 'mots.en.france') return { statut: 200, corps: { coordinates: { lat: 48.85, lng: 2.35 }, words: 'mots.en.france', country: 'FR', nearestPlace: 'Paris' } };
+    return { statut: 200, corps: { coordinates: { lat: 5.359951, lng: -3.987654 }, words: params.words, country: 'CI', nearestPlace: 'Cocody, Abidjan' } };
+  });
+
+  assert.equal(W3W.normaliser('///Table.Lampe.Soleil'), 'table.lampe.soleil');
+  assert.equal(W3W.normaliser('table lampe soleil'), null);
+  assert.equal(W3W.normaliser('///école.forêt.été'), 'école.forêt.été');
+
+  const headersAdmin = await connexionAdmin();
+  const modele = await db.collection('residences').findOne({ id: 2 }, { projection: { _id: 0 } });
+  await db.collection('residences').insertOne({ ...modele, id: 9106, reference: 'W3W-1', entrepriseId: 'babi', statutVerification: 'brouillon', actif: true });
+  const url = '/api/admin/residences/9106/verification/gps';
+
+  assert.match((await api(url, { method: 'PUT', headers: headersAdmin, body: { mots: 'n importe quoi' } })).body.message, /trois mots/);
+  assert.match((await api(url, { method: 'PUT', headers: headersAdmin, body: { mots: 'mots.qui.nexistent' } })).body.message, /aucun emplacement/);
+  const france = await api(url, { method: 'PUT', headers: headersAdmin, body: { mots: '///mots.en.france' } });
+  assert.equal(france.status, 400);
+  assert.match(france.body.message, /hors de Côte d'Ivoire/);
+
+  const ok = await api(url, { method: 'PUT', headers: headersAdmin, body: { mots: '///Table.Lampe.Soleil' } });
+  assert.equal(ok.status, 200, JSON.stringify(ok.body));
+  assert.deepEqual(ok.body.data.gps, { lat: 5.359951, lng: -3.987654 });
+  assert.equal(ok.body.data.w3w.mots, 'table.lampe.soleil');
+  assert.equal(ok.body.data.w3w.lien, 'https://what3words.com/table.lampe.soleil');
+  assert.equal(ok.body.data.w3wDisponible, true);
+  assert.ok(appels.some(a => a.chemin === 'convert-to-coordinates' && a.words === 'table.lampe.soleil'), 'mots normalisés envoyés à l\'API');
+
+  // Coordonnées saisies : les trois mots sont ajoutés
+  const coord = await api(url, { method: 'PUT', headers: headersAdmin, body: { lat: 5.36, lng: -3.98 } });
+  assert.equal(coord.body.data.w3w.mots, 'lampe.table.soleil');
+
+  // Sans clé : désactivé, coordonnées seules
+  delete process.env.W3W_API_KEY;
+  assert.equal((await api(url, { method: 'PUT', headers: headersAdmin, body: { mots: 'table.lampe.soleil' } })).status, 503);
+  const sans = await api(url, { method: 'PUT', headers: headersAdmin, body: { lat: 5.37, lng: -3.97 } });
+  assert.equal(sans.body.data.w3w, null);
+  assert.equal(sans.body.data.w3wDisponible, false);
+
+  // Livret : champ what3words normalisé
+  const livret = await api('/api/admin/residences/9106/livret', { method: 'PUT', headers: headersAdmin, body: { what3words: '///Porte.Verte.Jardin' } });
+  assert.equal(livret.body.data.what3words, 'porte.verte.jardin');
+  assert.equal((await api('/api/admin/residences/9106/livret', { method: 'PUT', headers: headersAdmin, body: { what3words: 'pas des mots' } })).body.data.what3words, '');
+
+  await db.collection('residences').deleteOne({ id: 9106 });
+  await db.collection('verifications').deleteOne({ _id: 9106 });
+  await db.collection('livrets').deleteOne({ _id: 9106 });
+});

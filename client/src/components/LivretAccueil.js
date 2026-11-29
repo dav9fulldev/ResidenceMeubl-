@@ -87,6 +87,9 @@ const LivretAccueil = ({ reservation, token }) => {
                   <section key={cle} className="livret-rubrique">
                     <h3><Icone aria-hidden="true" /> {t(titre)}</h3>
                     <p>{l[cle]}</p>
+                    {cle === 'adresse' && l.what3words && (
+                      <a className="livret-carte livret-w3w" href={`https://what3words.com/${l.what3words}`} target="_blank" rel="noopener noreferrer">///{l.what3words} · {t('Ouvrir dans what3words')}</a>
+                    )}
                     {cle === 'adresse' && (
                       <a className="livret-carte" href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`${l.adresse} ${d.residence.localisation}`)}`} target="_blank" rel="noopener noreferrer">{t('Ouvrir dans Google Maps')}</a>
                     )}

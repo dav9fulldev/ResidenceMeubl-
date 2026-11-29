@@ -55,3 +55,4 @@
 
 :root[data-theme="dark"] .livret-tete h2,
 :root[data-theme="dark"] .livret-rubrique h3 { color: var(--gold); }
+.livret-w3w { display: block; color: #E11F26 !important; }

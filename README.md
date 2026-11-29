@@ -111,6 +111,11 @@ Les statuts « Réservé » / « Occupé » des résidences se calculent automat
 - Page Résidences : choix **Liste / Carte** (`?vue=carte`), carte Leaflet sur fond OpenStreetMap, repères au prix, fiche en fenêtre ; suit les filtres et la recherche.
 - Positions toujours approximatives (`GET /api/residences/carte`) : GPS vérifié décalé de 150 à 300 m, sinon centre du quartier trouvé avec OpenStreetMap (Nominatim, mis en cache dans `geocodage`). L'adresse exacte n'est donnée que dans le livret d'accueil.
 
+### what3words (localisation précise des résidences)
+- Vérification d'une résidence (étape « Localisation exacte ») : le partenaire peut saisir l'adresse **what3words** du logement (`///trois.mots.ici`, carré de 3 m) ; le serveur la convertit en position GPS avec l'API what3words, refuse un lieu hors de Côte d'Ivoire, et l'équipe de vérification dispose d'un lien direct. Quand des coordonnées sont saisies, les trois mots correspondants sont ajoutés.
+- Livret d'accueil : champ what3words (sinon celui de la vérification) avec un bouton « Ouvrir dans what3words » pour le voyageur et son chauffeur.
+- Variable `W3W_API_KEY` (clé créée sur developer.what3words.com) à ajouter sur Render. Sans clé, la saisie par trois mots est masquée et tout le reste fonctionne. La carte publique n'utilise jamais what3words (positions volontairement approximatives).
+
 ### Codes promo
 - Espace partenaire → **Codes promo** : réduction en % ou en FCFA, période de validité (jour de la réservation), nombre d'utilisations, séjour minimum, résidences concernées ; désactivation, suppression.
 - Le voyageur saisit le code dans le récapitulatif de la réservation ; le devis (`/devis?code=`) et la réservation appliquent la réduction après celle des longs séjours. Elle est retirée du prix total : acompte, solde, commission et facture en tiennent compte (la commission est calculée sur le prix réduit).

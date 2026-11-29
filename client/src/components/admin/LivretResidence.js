@@ -5,6 +5,7 @@ import { useResidences } from '../../context/ResidencesContext';
 
 const CHAMPS = [
   { cle: 'adresse', label: 'Adresse précise', aide: 'Rue, numéro, bâtiment, étage, porte', max: 400, lignes: 2 },
+  { cle: 'what3words', label: 'what3words (facultatif)', aide: '///trois.mots.ici : le portail exact, pratique pour les taxis', max: 80 },
   { cle: 'itineraire', label: 'Comment venir', aide: 'Repères, accès en taxi, parking', max: 1500, lignes: 3 },
   { cle: 'arrivee', label: 'Arrivée et remise des clés', aide: 'Heure, qui accueille, boîte à clés, code du portail…', max: 1500, lignes: 3 },
   { cle: 'depart', label: 'Départ', aide: 'Heure, où laisser les clés', max: 800, lignes: 2 },

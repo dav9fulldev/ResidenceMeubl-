@@ -774,7 +774,7 @@ const urlApi = (req) => `${req.protocol}://${req.get('host')}`;
 /**
  * Dossier de vérification d'une résidence
  * @route GET    /api/admin/residences/:id/verification
- * @route PUT    /api/admin/residences/:id/verification/gps          { lat, lng }
+ * @route PUT    /api/admin/residences/:id/verification/gps          { lat, lng } ou { mots } (what3words)
  * @route POST   /api/admin/residences/:id/verification/documents    { type, nom, contenu (base64) }
  * @route POST   /api/admin/residences/:id/verification/preuves      { type, contenu (base64), gps }
  * @route DELETE /api/admin/residences/:id/verification/fichiers/:fichier

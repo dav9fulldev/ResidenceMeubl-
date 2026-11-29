@@ -197,6 +197,7 @@ const EN = {
   'Bon à savoir': 'Good to know',
   'Ouvrir dans Google Maps': 'Open in Google Maps',
   'Gardez ces informations pour vous : elles sont réservées aux voyageurs de ce séjour.': 'Please keep this information to yourself: it is for the guests of this stay only.',
+  'Ouvrir dans what3words': 'Open in what3words',
 };
 
 export default EN;
