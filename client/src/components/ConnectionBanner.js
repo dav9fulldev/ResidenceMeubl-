@@ -31,10 +31,19 @@ const ConnectionBanner = () => {
     );
   }
 
+  if (!loading && offline === 'limite') {
+    return (
+      <div className="connection-banner warning" role="alert">
+        {t('Trop de requêtes depuis votre connexion : patientez quelques minutes, puis réessayez.')}
+        <button type="button" onClick={reloadResidences}>{t('Réessayer')}</button>
+      </div>
+    );
+  }
+
   if (!loading && offline) {
     return (
       <div className="connection-banner warning" role="alert">
-        {t('Le serveur ne répond pas : vous consultez un aperçu du catalogue, la réservation est momentanément indisponible.')}
+        {t('Le serveur ne répond pas : la liste des résidences et la réservation sont momentanément indisponibles.')}
         <button type="button" onClick={reloadResidences}>{t('Réessayer')}</button>
       </div>
     );

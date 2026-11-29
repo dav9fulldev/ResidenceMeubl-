@@ -195,6 +195,16 @@ const EN = {
   'Caméra indisponible. Importez plutôt une capture d\'écran de votre QR.': 'Camera unavailable. Please import a screenshot of your QR code instead.',
   'Adresse de paiement incomplète ou incorrecte ({n} caractères sur 32). Le plus simple : copiez-la depuis l\'application de votre banque et collez-la ici.': 'Incomplete or incorrect payment address ({n} of 32 characters). The easiest way: copy it from your banking app and paste it here.',
   'La page de paiement n\'a pas pu être ouverte. Réessayez.': 'The payment page could not be opened. Please try again.',
+  // Code promo
+  'Code promo': 'Promo code',
+  'Appliquer': 'Apply',
+  'Code {code}': 'Code {code}',
+  'Code appliqué : −{montant}': 'Code applied: −{montant}',
+  'Ce code promo n\'existe pas pour cette résidence': 'This promo code does not exist for this residence',
+  'Ce code promo n\'est pas encore valable': 'This promo code is not valid yet',
+  'Ce code promo a expiré': 'This promo code has expired',
+  'Ce code promo a atteint son nombre d\'utilisations': 'This promo code has reached its usage limit',
+  'Ce code promo ne s\'applique pas à cette résidence': 'This promo code does not apply to this residence',
 };
 
 export default EN;

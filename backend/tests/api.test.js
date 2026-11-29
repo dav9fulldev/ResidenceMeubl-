@@ -3443,3 +3443,188 @@ test('Emails au voyageur : dans la langue de la réservation (anglais ou frança
   assert.match(fr.html, /Votre séjour commence demain/);
   assert.match(fr.html, /Bonjour John,/);
 });
+
+test('livret d\'accueil : saisi par le partenaire, visible par le voyageur confirmé à partir de J-2, jamais public', async () => {
+  const headersAdmin = await connexionAdmin();
+  const modele = await db.collection('residences').findOne({ id: 2 }, { projection: { _id: 0 } });
+  await db.collection('residences').insertOne({ ...modele, id: 9104, reference: 'LIVRET-1', entrepriseId: 'babi', statutVerification: 'verifiee', actif: true, disponibilite: { ...modele.disponibilite, statut: 'disponible', sejourMin: 1, sejourMax: 60 } });
+
+  const vide = await api('/api/admin/residences/9104/livret', { headers: headersAdmin });
+  assert.equal(vide.status, 200);
+  assert.equal(vide.body.data.wifiCode, '');
+  const maj = await api('/api/admin/residences/9104/livret', { method: 'PUT', headers: headersAdmin, body: { adresse: 'Rue des Jardins, villa 12', wifiNom: 'BABI-12', wifiCode: 'secret-wifi-42', regles: 'Pas de fête après 22 h.', x: 'ignoré' } });
+  assert.equal(maj.status, 200);
+  assert.equal(maj.body.data.wifiCode, 'secret-wifi-42');
+  assert.ok(!('x' in maj.body.data));
+  assert.equal((await api('/api/admin/residences/999999/livret', { headers: headersAdmin })).status, 404);
+  // Jamais sur la fiche publique
+  assert.ok(!JSON.stringify((await api('/api/residences/9104')).body).includes('secret-wifi-42'));
+
+  // Réservation dans 10 jours : pas encore visible, même confirmée
+  const resa = await api('/api/reservations', { method: 'POST', body: nouvelleReservation({ residenceId: 9104, email: 'livret@example.com', dateArrivee: jourDansNJours(10), dateDepart: jourDansNJours(13), nombrePersonnes: 1 }) });
+  const id = resa.body.data.id;
+  const acces = await api('/api/client/acces', { method: 'POST', body: { email: 'livret@example.com', reference: id } });
+  const hc = { Authorization: `Bearer ${acces.body.data.token}` };
+  assert.equal((await api(`/api/client/reservations/${id}/livret`, { headers: hc })).status, 409, 'demande non confirmée');
+  await db.collection('reservations').updateOne({ id }, { $set: { statut: 'confirmee' } });
+  const tot = await api(`/api/client/reservations/${id}/livret`, { headers: hc });
+  assert.equal(tot.status, 409);
+  assert.match(tot.body.message, /à partir du/);
+  let vue = (await api('/api/client/reservations', { headers: hc })).body.data.find(r => r.id === id);
+  assert.equal(vue.livret.disponible, false);
+  assert.equal(vue.livret.depuis, jourDansNJours(8));
+
+  // Arrivée dans 2 jours : visible, avec les contacts du partenaire
+  await db.collection('reservations').updateOne({ id }, { $set: { 'dates.arrivee': jourDansNJours(2), 'dates.depart': jourDansNJours(5) } });
+  const ok = await api(`/api/client/reservations/${id}/livret`, { headers: hc });
+  assert.equal(ok.status, 200, JSON.stringify(ok.body));
+  assert.equal(ok.body.data.livret.wifiCode, 'secret-wifi-42');
+  assert.equal(ok.body.data.livret.regles, 'Pas de fête après 22 h.');
+  vue = (await api('/api/client/reservations', { headers: hc })).body.data.find(r => r.id === id);
+  assert.equal(vue.livret.disponible, true);
+
+  // Un autre voyageur n'y a pas accès
+  const autre = await api('/api/client/acces', { method: 'POST', body: { email: 'autre-livret@example.com', reference: id } });
+  assert.notEqual(autre.status, 200);
+  await db.collection('reservations').deleteMany({ residenceId: 9104 });
+  await db.collection('residences').deleteOne({ id: 9104 });
+  await db.collection('livrets').deleteOne({ _id: 9104 });
+});
+
+test('carte : positions approximatives (GPS vérifié décalé, sinon centre du quartier mis en cache), jamais l\'adresse exacte', async (t) => {
+  const Carte = require('../services/CarteService');
+  const appels = [];
+  t.mock.method(Carte, 'geocoder', async (quartier, ville) => { appels.push(`${quartier}|${ville}`); return { lat: 5.35 + appels.length / 100, lng: -4.0 }; });
+  await db.collection('geocodage').deleteMany({});
+  await db.collection('verifications').updateOne({ _id: 2 }, { $set: { gps: { lat: 5.36, lng: -3.99 } } }, { upsert: true });
+
+  const r1 = await api('/api/residences/carte');
+  assert.equal(r1.status, 200);
+  const deux = r1.body.data.find(p => p.id === 2);
+  assert.equal(deux.precision, 'approx');
+  // Décalage de 150 à 300 m (1° de latitude ≈ 111 km)
+  const distance = Math.hypot((deux.lat - 5.36) * 111320, (deux.lng + 3.99) * 111320 * Math.cos(5.36 * Math.PI / 180));
+  assert.ok(distance >= 140 && distance <= 310, `décalage ${distance} m`);
+  assert.ok(r1.body.data.some(p => p.precision === 'quartier'));
+  assert.ok(appels.length <= 5, 'au plus 5 quartiers géocodés par appel');
+  const nbAppels = appels.length;
+  // Deuxième appel : cache, mêmes positions
+  const r2 = await api('/api/residences/carte');
+  assert.deepEqual(r2.body.data.find(p => p.id === 2), deux);
+  assert.equal(appels.length - nbAppels <= 5, true);
+  const quartiers = new Set(appels);
+  assert.equal(quartiers.size, appels.length, 'un quartier n\'est géocodé qu\'une fois');
+  await db.collection('verifications').updateOne({ _id: 2 }, { $unset: { gps: '' } });
+});
+
+test('codes promo : créés par le partenaire, appliqués au devis et à la réservation, limites et période respectées', async () => {
+  const headersAdmin = await connexionAdmin();
+  const modele = await db.collection('residences').findOne({ id: 2 }, { projection: { _id: 0 } });
+  await db.collection('residences').insertOne({ ...modele, id: 9105, reference: 'PROMO-1', prix: 50000, entrepriseId: 'babi', statutVerification: 'verifiee', actif: true, tarifs: { reductionSemaine: 10, reductionMois: 0, saisons: [] }, disponibilite: { ...modele.disponibilite, statut: 'disponible', sejourMin: 1, sejourMax: 60 } });
+
+  // Création et contrôles
+  assert.equal((await api('/api/admin/promos', { method: 'POST', headers: headersAdmin, body: { code: 'x', type: 'pourcentage', valeur: 10 } })).status, 400);
+  assert.equal((await api('/api/admin/promos', { method: 'POST', headers: headersAdmin, body: { code: 'TROP', type: 'pourcentage', valeur: 95 } })).status, 400);
+  const cree = await api('/api/admin/promos', { method: 'POST', headers: headersAdmin, body: { code: 'fetes 2026', type: 'pourcentage', valeur: 20, maxUtilisations: 1, nuitsMin: 2 } });
+  assert.equal(cree.status, 201, JSON.stringify(cree.body));
+  assert.equal(cree.body.data.code, 'FETES2026');
+  assert.equal((await api('/api/admin/promos', { method: 'POST', headers: headersAdmin, body: { code: 'FETES2026', type: 'montant', valeur: 5000 } })).status, 409);
+
+  // Devis : 7 nuits à 50 000 = 350 000, −10 % semaine = 315 000, −20 % code = 252 000
+  const a = jourDansNJours(600);
+  const d = jourDansNJours(607);
+  const devis = (await api(`/api/residences/9105/devis?arrivee=${a}&depart=${d}&code=fetes2026`)).body;
+  assert.equal(devis.data.promo.code, 'FETES2026');
+  assert.equal(devis.data.promo.montant, 63000);
+  assert.equal(devis.data.total, 252000);
+  const inconnu = (await api(`/api/residences/9105/devis?arrivee=${a}&depart=${d}&code=NIMPORTE`)).body;
+  assert.match(inconnu.promoErreur, /n'existe pas/);
+  assert.equal(inconnu.data.total, 315000, 'devis normal si le code est refusé');
+  const court = (await api(`/api/residences/9105/devis?arrivee=${a}&depart=${jourDansNJours(601)}&code=FETES2026`)).body;
+  assert.match(court.promoErreur, /au moins 2 nuits/);
+
+  // Réservation au prix réduit ; le code est alors épuisé (1 utilisation)
+  const resa = await api('/api/reservations', { method: 'POST', body: nouvelleReservation({ residenceId: 9105, email: 'promo@example.com', dateArrivee: a, dateDepart: d, nombrePersonnes: 1, codePromo: 'fetes2026' }) });
+  assert.equal(resa.status, 201, JSON.stringify(resa.body));
+  assert.equal(resa.body.data.prixTotal, 252000);
+  assert.equal((await db.collection('reservations').findOne({ id: resa.body.data.id })).tarification.promo.code, 'FETES2026');
+  const liste = (await api('/api/admin/promos', { headers: headersAdmin })).body.data;
+  assert.equal(liste.find(p => p.code === 'FETES2026').utilisations, 1);
+  const epuise = await api('/api/reservations', { method: 'POST', body: nouvelleReservation({ residenceId: 9105, email: 'promo2@example.com', dateArrivee: jourDansNJours(620), dateDepart: jourDansNJours(627), nombrePersonnes: 1, codePromo: 'FETES2026' }) });
+  assert.equal(epuise.status, 400);
+  assert.match(epuise.body.message, /nombre d'utilisations/);
+
+  // Montant fixe, période future, désactivation ; un code ne vaut que chez son partenaire
+  const fixe = (await api('/api/admin/promos', { method: 'POST', headers: headersAdmin, body: { code: 'BIENVENUE', type: 'montant', valeur: 10000, debut: jourDansNJours(5) } })).body.data;
+  assert.match((await api(`/api/residences/9105/devis?arrivee=${a}&depart=${d}&code=BIENVENUE`)).body.promoErreur, /pas encore valable/);
+  await api(`/api/admin/promos/${fixe.id}`, { method: 'PUT', headers: headersAdmin, body: { debut: '' } });
+  assert.equal((await api(`/api/residences/9105/devis?arrivee=${a}&depart=${d}&code=BIENVENUE`)).body.data.total, 305000);
+  await api(`/api/admin/promos/${fixe.id}`, { method: 'PUT', headers: headersAdmin, body: { actif: false } });
+  assert.match((await api(`/api/residences/9105/devis?arrivee=${a}&depart=${d}&code=BIENVENUE`)).body.promoErreur, /n'existe pas/);
+  await db.collection('residences').updateOne({ id: 9105 }, { $set: { entrepriseId: 'autre_entreprise' } });
+  await api(`/api/admin/promos/${fixe.id}`, { method: 'PUT', headers: headersAdmin, body: { actif: true } });
+  assert.equal((await api(`/api/residences/9105/devis?arrivee=${a}&depart=${d}&code=BIENVENUE`)).status, 404, 'résidence d\'une entreprise non validée : invisible');
+  assert.equal((await api(`/api/admin/promos/${fixe.id}`, { method: 'DELETE', headers: headersAdmin })).status, 200);
+
+  await db.collection('reservations').deleteMany({ residenceId: 9105 });
+  await db.collection('residences').deleteOne({ id: 9105 });
+  await db.collection('codes_promo').deleteMany({});
+});
+
+test('what3words : position de vérification par trois mots (Côte d\'Ivoire uniquement), mots ajoutés aux coordonnées, livret', async (t) => {
+  const W3W = require('../services/What3Words');
+  const avant = process.env.W3W_API_KEY;
+  process.env.W3W_API_KEY = 'cle-de-test';
+  t.after(() => { if (avant === undefined) delete process.env.W3W_API_KEY; else process.env.W3W_API_KEY = avant; });
+  const appels = [];
+  t.mock.method(W3W, 'requete', async (chemin, params) => {
+    appels.push({ chemin, ...params });
+    if (chemin === 'convert-to-3wa') return { statut: 200, corps: { words: 'lampe.table.soleil', country: 'CI', nearestPlace: 'Abidjan' } };
+    if (params.words === 'mots.qui.nexistent') return { statut: 400, corps: { error: { code: 'BadWords', message: 'Invalid' } } };
+    if (params.words === 'mots.en.france') return { statut: 200, corps: { coordinates: { lat: 48.85, lng: 2.35 }, words: 'mots.en.france', country: 'FR', nearestPlace: 'Paris' } };
+    return { statut: 200, corps: { coordinates: { lat: 5.359951, lng: -3.987654 }, words: params.words, country: 'CI', nearestPlace: 'Cocody, Abidjan' } };
+  });
+
+  assert.equal(W3W.normaliser('///Table.Lampe.Soleil'), 'table.lampe.soleil');
+  assert.equal(W3W.normaliser('table lampe soleil'), null);
+  assert.equal(W3W.normaliser('///école.forêt.été'), 'école.forêt.été');
+
+  const headersAdmin = await connexionAdmin();
+  const modele = await db.collection('residences').findOne({ id: 2 }, { projection: { _id: 0 } });
+  await db.collection('residences').insertOne({ ...modele, id: 9106, reference: 'W3W-1', entrepriseId: 'babi', statutVerification: 'brouillon', actif: true });
+  const url = '/api/admin/residences/9106/verification/gps';
+
+  assert.match((await api(url, { method: 'PUT', headers: headersAdmin, body: { mots: 'n importe quoi' } })).body.message, /trois mots/);
+  assert.match((await api(url, { method: 'PUT', headers: headersAdmin, body: { mots: 'mots.qui.nexistent' } })).body.message, /aucun emplacement/);
+  const france = await api(url, { method: 'PUT', headers: headersAdmin, body: { mots: '///mots.en.france' } });
+  assert.equal(france.status, 400);
+  assert.match(france.body.message, /hors de Côte d'Ivoire/);
+
+  const ok = await api(url, { method: 'PUT', headers: headersAdmin, body: { mots: '///Table.Lampe.Soleil' } });
+  assert.equal(ok.status, 200, JSON.stringify(ok.body));
+  assert.deepEqual(ok.body.data.gps, { lat: 5.359951, lng: -3.987654 });
+  assert.equal(ok.body.data.w3w.mots, 'table.lampe.soleil');
+  assert.equal(ok.body.data.w3w.lien, 'https://what3words.com/table.lampe.soleil');
+  assert.equal(ok.body.data.w3wDisponible, true);
+  assert.ok(appels.some(a => a.chemin === 'convert-to-coordinates' && a.words === 'table.lampe.soleil'), 'mots normalisés envoyés à l\'API');
+
+  // Coordonnées saisies : les trois mots sont ajoutés
+  const coord = await api(url, { method: 'PUT', headers: headersAdmin, body: { lat: 5.36, lng: -3.98 } });
+  assert.equal(coord.body.data.w3w.mots, 'lampe.table.soleil');
+
+  // Sans clé : désactivé, coordonnées seules
+  delete process.env.W3W_API_KEY;
+  assert.equal((await api(url, { method: 'PUT', headers: headersAdmin, body: { mots: 'table.lampe.soleil' } })).status, 503);
+  const sans = await api(url, { method: 'PUT', headers: headersAdmin, body: { lat: 5.37, lng: -3.97 } });
+  assert.equal(sans.body.data.w3w, null);
+  assert.equal(sans.body.data.w3wDisponible, false);
+
+  // Livret : champ what3words normalisé
+  const livret = await api('/api/admin/residences/9106/livret', { method: 'PUT', headers: headersAdmin, body: { what3words: '///Porte.Verte.Jardin' } });
+  assert.equal(livret.body.data.what3words, 'porte.verte.jardin');
+  assert.equal((await api('/api/admin/residences/9106/livret', { method: 'PUT', headers: headersAdmin, body: { what3words: 'pas des mots' } })).body.data.what3words, '');
+
+  await db.collection('residences').deleteOne({ id: 9106 });
+  await db.collection('verifications').deleteOne({ _id: 9106 });
+  await db.collection('livrets').deleteOne({ _id: 9106 });
+});

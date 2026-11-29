@@ -9,6 +9,7 @@ import './MesReservations.css';
 import useSeo from '../hooks/useSeo';
 import Conversation from '../components/Conversation';
 import FactureReservation from '../components/FactureReservation';
+import LivretAccueil from '../components/LivretAccueil';
 import useLangue, { t, locale } from '../i18n';
 
 const fcfa = (n) => `${Number(n).toLocaleString(locale())} FCFA`;
@@ -428,6 +429,7 @@ const MesReservations = () => {
                   {r.voyageur && <p className="client-reservation-voyageur">{t('Pour {nom}', { nom: `${r.voyageur.prenom} ${r.voyageur.nom}` })}</p>}
                   <p>{fcfa(r.prixTotal)} · {t('Réf. {ref}', { ref: r.id })}</p>
 
+                  {r.livret && <div className="client-livret"><LivretAccueil reservation={r} token={token} /></div>}
                   {r.facture && <FactureReservation reservation={r} token={token} />}
 
                   <div className="client-messages">

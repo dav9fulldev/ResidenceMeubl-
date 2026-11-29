@@ -1,0 +1,37 @@
+/* Carte des résidences (Leaflet + OpenStreetMap) */
+.carte-residences { display: flex; flex-direction: column; gap: 8px; }
+.carte-fond {
+  height: min(70vh, 620px);
+  min-height: 360px;
+  border-radius: var(--rayon);
+  border: 1px solid var(--border);
+  overflow: hidden;
+  z-index: 0;
+}
+.carte-note { margin: 0; font-size: 0.85rem; color: var(--text-muted); }
+
+/* Repère : étiquette de prix */
+.carte-repere { background: none; border: 0; }
+.carte-repere span {
+  display: inline-block;
+  transform: translate(-50%, -50%);
+  padding: 4px 9px;
+  border-radius: 999px;
+  background: #12284C;
+  color: #fff;
+  font: 700 12px/1.2 var(--font-texte);
+  white-space: nowrap;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.3);
+  border: 2px solid #fff;
+}
+.carte-repere:hover span, .carte-repere:focus span { background: #E0A526; color: #12284C; }
+
+/* Fenêtre d'une résidence */
+.carte-fiche { display: flex; flex-direction: column; gap: 3px; color: #1f2937 !important; text-decoration: none; }
+.carte-fiche img { width: 100%; aspect-ratio: 16 / 10; object-fit: cover; border-radius: 8px; margin-bottom: 4px; }
+.carte-fiche b { font-size: 0.95rem; }
+.carte-fiche span { font-size: 0.8rem; color: #6b7280; }
+.carte-fiche strong { font-size: 0.9rem; color: #12284C; }
+.carte-fiche small { font-weight: 400; color: #6b7280; }
+.carte-fiche em { font-size: 0.72rem; color: #6b7280; }
+.leaflet-popup-content { margin: 10px 12px; }

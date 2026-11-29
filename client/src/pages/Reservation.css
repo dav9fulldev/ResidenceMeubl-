@@ -353,3 +353,11 @@
 .reservation-page .resa-voyageur .champ-aide { display: block; margin: 0 0 12px; }
 .reservation-page .resa-merci-compte { margin: 0 0 20px; padding: 14px 16px; border-radius: 12px; background: var(--surface); border: 1px solid var(--border); line-height: 1.6; color: var(--text-muted); }
 .reservation-page .resa-merci-compte b { color: var(--text); }
+
+/* Code promo */
+.reservation-page .resa-promo { margin-top: 14px; padding-top: 12px; border-top: 1px dashed var(--border); display: flex; flex-direction: column; gap: 6px; }
+.reservation-page .resa-promo label { font-size: 0.82rem; font-weight: 600; color: var(--text-muted); }
+.reservation-page .resa-promo > div { display: flex; gap: 6px; }
+.reservation-page .resa-promo input { flex: 1; min-width: 0; padding: 8px 10px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); color: var(--text); font: inherit; letter-spacing: 0.05em; text-transform: uppercase; }
+.reservation-page .resa-promo-ok { margin: 0; font-size: 0.85rem; font-weight: 600; color: #15803d; }
+:root[data-theme="dark"] .reservation-page .resa-promo-ok { color: #86efac; }

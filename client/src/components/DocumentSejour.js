@@ -81,10 +81,12 @@ const DocumentSejour = ({ doc, onFermer }) => {
             ))}
           </tbody>
           <tfoot>
+            {(doc.reduction || doc.promo) && !doc.reduction && <tr><td colSpan={3}>{t('Sous-total')}</td><td>{fcfa(doc.sousTotal)}</td></tr>}
             {doc.reduction && <>
               <tr><td colSpan={3}>{t('Sous-total')}</td><td>{fcfa(doc.sousTotal)}</td></tr>
               <tr><td colSpan={3}>{doc.reduction.libelle}</td><td>−{fcfa(doc.reduction.montant)}</td></tr>
             </>}
+            {doc.promo && <tr><td colSpan={3}>{doc.promo.libelle}</td><td>−{fcfa(doc.promo.montant)}</td></tr>}
             <tr className="facture-total"><td colSpan={3}>{t('Total du séjour')}</td><td>{fcfa(doc.total)}</td></tr>
           </tfoot>
         </table>

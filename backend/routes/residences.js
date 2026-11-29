@@ -133,6 +133,19 @@ router.get('/quartiers/:ville', async (req, res) => {
  * @desc    Résidences libres sur une période (recherche par dates de l'accueil)
  * @access  Public
  */
+/**
+ * @route   GET /api/residences/carte
+ * @desc    Positions des résidences pour la carte (approximatives : jamais l'adresse exacte)
+ */
+router.get('/carte', async (req, res) => {
+  try {
+    res.set('Cache-Control', 'public, max-age=300').json({ success: true, data: await require('../services/CarteService').positions() });
+  } catch (error) {
+    console.error('Erreur carte :', error);
+    res.status(500).json({ success: false, message: 'Erreur lors du chargement de la carte' });
+  }
+});
+
 router.get('/disponibles', async (req, res) => {
   const { arrivee, depart } = req.query;
   const date = /^\d{4}-\d{2}-\d{2}$/;
@@ -324,6 +337,16 @@ router.get('/:id/devis', async (req, res) => {
     if (!residence) return res.status(404).json({ success: false, message: 'Résidence introuvable' });
     const devis = require('../services/Tarifs').devis(residence, String(req.query.arrivee || ''), String(req.query.depart || ''));
     if (!devis) return res.status(400).json({ success: false, message: 'Dates invalides' });
+    // Code promo saisi par le voyageur : devis réduit, ou le devis normal avec la raison du refus
+    const Promo = require('../services/PromoService');
+    if (req.query.code) {
+      try {
+        return res.json({ success: true, data: (await Promo.appliquer(devis, String(req.query.code).slice(0, 30), residence)).devis });
+      } catch (e) {
+        if (e instanceof Promo.ErreurPromo) return res.json({ success: true, data: devis, promoErreur: e.message });
+        throw e;
+      }
+    }
     res.json({ success: true, data: devis });
   } catch (error) {
     console.error('Erreur devis :', error);

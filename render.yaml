@@ -37,6 +37,9 @@ services:
         sync: false
       - key: VOYAGE_API_KEY
         sync: false
+      # what3words : localisation des résidences par trois mots (vérification) ; facultatif
+      - key: W3W_API_KEY
+        sync: false
       # Paiement de l'acompte PI-SPI
       - key: PISPI_BASE_URL
         sync: false

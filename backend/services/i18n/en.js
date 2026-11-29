@@ -146,4 +146,8 @@ module.exports = {
   'Vous pouvez le régler dès maintenant en ligne {moyens}, ou à votre arrivée.': 'You can pay it online now {moyens}, or on arrival.',
   'Il se règle à votre arrivée.': 'It can be paid on arrival.',
   'Payer le solde en ligne': 'Pay the balance online',
+  // Livret d'accueil (email de la veille)
+  'Votre livret d\'accueil est prêt': 'Your welcome guide is ready',
+  'accès, clés, Wi-Fi et règles de la résidence, dans « Mes réservations ».': 'access, keys, Wi-Fi and house rules, in “My bookings”.',
+  'Ouvrir mon livret d\'accueil': 'Open my welcome guide',
 };

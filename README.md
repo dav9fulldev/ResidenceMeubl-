@@ -103,6 +103,24 @@ Les statuts « Réservé » / « Occupé » des résidences se calculent automat
 - Le prix d'un séjour est calculé par l'API (`backend/services/Tarifs.js`, `GET /api/residences/:id/devis`) : la fiche résidence et la page de réservation affichent ce devis, la réservation enregistre le même montant et son détail (`reservations.tarification`).
 - Liens « Courte durée », « Longue durée », « Résidences de standing » du pied de page : `/residences?sejour=court|long|standing` (standing = le quart le plus cher du catalogue).
 
+### Livret d'accueil
+- Dans **Calendrier**, en ouvrant une résidence : « Livret d'accueil » (adresse précise, itinéraire, arrivée et clés, départ, Wi-Fi, règles de la maison, contacts utiles, bon à savoir).
+- Remis au voyageur d'un séjour **confirmé** dans « Mes réservations », de 2 jours avant l'arrivée au lendemain du départ, et mis en avant dans l'email de la veille. Jamais affiché sur la fiche publique (collection `livrets`, `backend/services/LivretService.js`).
+
+### Carte des résidences
+- Page Résidences : choix **Liste / Carte** (`?vue=carte`), carte Leaflet sur fond OpenStreetMap, repères au prix, fiche en fenêtre ; suit les filtres et la recherche.
+- Positions toujours approximatives (`GET /api/residences/carte`) : GPS vérifié décalé de 150 à 300 m, sinon centre du quartier trouvé avec OpenStreetMap (Nominatim, mis en cache dans `geocodage`). L'adresse exacte n'est donnée que dans le livret d'accueil.
+
+### what3words (localisation précise des résidences)
+- Vérification d'une résidence (étape « Localisation exacte ») : le partenaire peut saisir l'adresse **what3words** du logement (`///trois.mots.ici`, carré de 3 m) ; le serveur la convertit en position GPS avec l'API what3words, refuse un lieu hors de Côte d'Ivoire, et l'équipe de vérification dispose d'un lien direct. Quand des coordonnées sont saisies, les trois mots correspondants sont ajoutés.
+- Livret d'accueil : champ what3words (sinon celui de la vérification) avec un bouton « Ouvrir dans what3words » pour le voyageur et son chauffeur.
+- Variable `W3W_API_KEY` (clé créée sur developer.what3words.com) à ajouter sur Render. Sans clé, la saisie par trois mots est masquée et tout le reste fonctionne. La carte publique n'utilise jamais what3words (positions volontairement approximatives).
+
+### Codes promo
+- Espace partenaire → **Codes promo** : réduction en % ou en FCFA, période de validité (jour de la réservation), nombre d'utilisations, séjour minimum, résidences concernées ; désactivation, suppression.
+- Le voyageur saisit le code dans le récapitulatif de la réservation ; le devis (`/devis?code=`) et la réservation appliquent la réduction après celle des longs séjours. Elle est retirée du prix total : acompte, solde, commission et facture en tiennent compte (la commission est calculée sur le prix réduit).
+- Une réservation envoyée compte une utilisation (même refusée ou annulée ensuite). Collection `codes_promo`, `backend/services/PromoService.js`.
+
 ### Version anglaise du site
 - Bouton **FR / EN** dans l'en-tête ; le choix est gardé sur l'appareil, et la langue du navigateur décide à la première visite. Tout le parcours du voyageur est traduit (accueil, recherche, fiche, réservation, paiement, « Mes réservations », messages, facture).
 - Traductions dans `client/src/i18n/en/*.js` : la clé est le texte français exact (`t('Nos résidences')`), un texte non traduit s'affiche en français. Dates et montants au format de la langue.

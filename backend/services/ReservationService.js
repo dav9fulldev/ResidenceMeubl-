@@ -117,8 +117,14 @@ class ReservationService {
       }
 
       // Prix du séjour : saisons et réductions longs séjours (voir services/Tarifs.js)
-      const devis = require('./Tarifs').devis(residence, dateArrivee, dateDepart);
+      let devis = require('./Tarifs').devis(residence, dateArrivee, dateDepart);
       if (!devis) throw new Error('Dates de séjour invalides');
+      // Code promo du partenaire : appliqué puis compté (une utilisation par réservation envoyée)
+      const Promo = require('./PromoService');
+      if (dataReservation.codePromo) {
+        ({ devis } = await Promo.appliquer(devis, dataReservation.codePromo, residence));
+        if (devis.promo && !(await Promo.utiliser(devis.promo))) throw new Error('Ce code promo a atteint son nombre d\'utilisations');
+      }
       const reservation = new Reservation({
         ...dataReservation,
         residenceInfo: {
@@ -228,7 +234,9 @@ class ReservationService {
     const notes = await Avis.pourReservations(docs.map(d => d.id));
     // Messagerie : messages du partenaire non lus
     const nonLus = await require('./MessageService').nonLusVoyageur(docs.map(d => d.id));
-    return docs.map(d => ({ ...vueClient(d), maNote: notes.get(d.id) ?? null, peutNoter: !notes.has(d.id) && Avis.notable(d), messagesNonLus: nonLus[d.id] || 0 }));
+    // Livret d'accueil : disponible quelques jours avant l'arrivée
+    const livrets = await require('./LivretService').etatPourReservations(docs);
+    return docs.map(d => ({ ...vueClient(d), maNote: notes.get(d.id) ?? null, peutNoter: !notes.has(d.id) && Avis.notable(d), messagesNonLus: nonLus[d.id] || 0, livret: livrets.get(d.id) || null }));
   }
 
   /**
@@ -536,6 +544,7 @@ class ReservationService {
       this.envoyerRappelsVeille().catch(e => console.error('⚠️ Rappels de la veille :', e.message));
       require('./AlerteService').verifier({ emails: this.emailService }).catch(e => console.error('⚠️ Alertes de disponibilité :', e.message));
       require('./ResumeService').envoyer({ emails: this.emailService }).catch(e => console.error('⚠️ Résumés de la semaine :', e.message));
+      require('./CarteService').positions().catch(e => console.error('⚠️ Carte :', e.message)); // géocode les nouveaux quartiers
       require('./CalendrierService').synchroniserTout().catch(e => console.error('⚠️ Calendriers externes :', e.message));
     };
     lancer();

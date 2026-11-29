@@ -336,3 +336,5 @@
 .client-facture-form { display: flex; flex-direction: column; gap: 8px; max-width: 420px; }
 .client-facture-form label { display: flex; flex-direction: column; gap: 4px; font-size: 0.85rem; font-weight: 600; }
 .client-facture-form input { padding: 9px 11px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); color: var(--text); font: inherit; font-weight: 400; }
+
+.client-livret { margin: 12px 0 0; }

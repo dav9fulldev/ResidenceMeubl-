@@ -515,3 +515,10 @@
   font-weight: 600;
   cursor: pointer;
 }
+
+
+/* Choix liste / carte */
+.vue-choix { display: inline-flex; gap: 4px; padding: 4px; margin: 0 0 16px; border: 1px solid var(--border); border-radius: 999px; background: var(--surface); }
+.vue-choix button { display: inline-flex; align-items: center; gap: 6px; border: 0; background: transparent; color: var(--text); padding: 7px 14px; border-radius: 999px; font: inherit; font-size: 0.88rem; font-weight: 600; cursor: pointer; }
+.vue-choix button.actif { background: var(--green-deep); color: #fff; }
+.vue-choix button:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }

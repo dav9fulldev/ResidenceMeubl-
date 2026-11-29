@@ -49,7 +49,8 @@ export const ResidencesProvider = ({ children }) => {
       // Aucune donnée inventée : le bandeau de connexion invite à réessayer
       console.error('Chargement des résidences impossible :', error.message);
       setResidences([]);
-      setOffline(true);
+      // 429 : la connexion du visiteur a dépassé la limite de requêtes (le serveur répond)
+      setOffline(error.status === 429 ? 'limite' : true);
     } finally {
       setLoading(false);
     }
@@ -103,6 +104,7 @@ export const ResidencesProvider = ({ children }) => {
         accepteConditions: data.accepteConditions === true,
         // Langue du site : les emails au voyageur seront envoyés dans cette langue
         langue: getLangue(),
+        codePromo: data.codePromo || '',
         voyageur: data.pourAutrui
           ? { prenom: data.voyageurPrenom, nom: data.voyageurNom, telephone: data.voyageurTelephone }
           : undefined,

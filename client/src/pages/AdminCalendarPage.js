@@ -5,6 +5,7 @@ import { useResidences } from '../context/ResidencesContext';
 import { API_ENDPOINTS } from '../config/api';
 import CalendriersSynchro from '../components/admin/CalendriersSynchro';
 import TarifsResidence from '../components/admin/TarifsResidence';
+import LivretResidence from '../components/admin/LivretResidence';
 import useAdminReservations from '../hooks/useAdminReservations';
 import './AdminCalendarPage.css';
 
@@ -235,6 +236,8 @@ const AdminCalendarPage = () => {
             {message && <p className="cal-message" role="status">{message}</p>}
 
             <TarifsResidence residence={residence} />
+
+            <LivretResidence residenceId={residence.id} />
 
             <CalendriersSynchro residenceId={residence.id} onChange={chargerExternes} />
           </aside>

@@ -141,6 +141,16 @@ const EN = {
   // Résidences similaires
   'Vous aimerez aussi': 'You may also like',
   'pers. max': 'guests max',
+  // Carte
+  'Affichage': 'View',
+  'Liste': 'List',
+  'Carte': 'Map',
+  'Chargement de la carte…': 'Loading map…',
+  'Carte des résidences': 'Map of residences',
+  '{n} résidence(s) sur la carte.': '{n} residence(s) on the map.',
+  'Les emplacements sont approximatifs : l\'adresse exacte est communiquée après la réservation.': 'Locations are approximate: the exact address is shared after booking.',
+  'Position du quartier': 'Neighbourhood location',
+  'Emplacement approximatif': 'Approximate location',
 };
 
 export default EN;

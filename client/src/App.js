@@ -28,6 +28,7 @@ const AdminInscription = lazy(() => import(/* webpackChunkName: "admininscriptio
 const AdminEntreprisesPage = lazy(() => import(/* webpackChunkName: "adminentreprises" */ './pages/AdminEntreprisesPage'));
 const AdminAvisPage = lazy(() => import(/* webpackChunkName: "adminavis" */ './pages/AdminAvisPage'));
 const AdminVisibilitePage = lazy(() => import(/* webpackChunkName: "adminvisibilite" */ './pages/AdminVisibilitePage'));
+const AdminPromosPage = lazy(() => import(/* webpackChunkName: "adminpromos" */ './pages/AdminPromosPage'));
 const AdminMessagesPage = lazy(() => import(/* webpackChunkName: "adminmessages" */ './pages/AdminMessagesPage'));
 const AdminEquipePage = lazy(() => import(/* webpackChunkName: "adminequipe" */ './pages/AdminEquipePage'));
 const AdminInvitation = lazy(() => import(/* webpackChunkName: "admininvitation" */ './pages/AdminInvitation'));
@@ -123,6 +124,7 @@ function App() {
               <Route path="dashboard" element={<AdminDashboard />} />
               <Route path="reservations" element={<AdminReservationsPage />} />
               <Route path="messages" element={<AdminMessagesPage />} />
+              <Route path="promos" element={<AdminPromosPage />} />
               <Route path="calendrier" element={<AdminCalendarPage />} />
               <Route path="residences" element={<AdminResidencesPage />} />
               <Route path="statistiques" element={<AdminStatsPage />} />
