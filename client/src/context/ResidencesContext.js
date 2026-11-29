@@ -104,6 +104,7 @@ export const ResidencesProvider = ({ children }) => {
         accepteConditions: data.accepteConditions === true,
         // Langue du site : les emails au voyageur seront envoyés dans cette langue
         langue: getLangue(),
+        codePromo: data.codePromo || '',
         voyageur: data.pourAutrui
           ? { prenom: data.voyageurPrenom, nom: data.voyageurNom, telephone: data.voyageurTelephone }
           : undefined,

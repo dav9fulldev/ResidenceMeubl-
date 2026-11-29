@@ -337,6 +337,16 @@ router.get('/:id/devis', async (req, res) => {
     if (!residence) return res.status(404).json({ success: false, message: 'Résidence introuvable' });
     const devis = require('../services/Tarifs').devis(residence, String(req.query.arrivee || ''), String(req.query.depart || ''));
     if (!devis) return res.status(400).json({ success: false, message: 'Dates invalides' });
+    // Code promo saisi par le voyageur : devis réduit, ou le devis normal avec la raison du refus
+    const Promo = require('../services/PromoService');
+    if (req.query.code) {
+      try {
+        return res.json({ success: true, data: (await Promo.appliquer(devis, String(req.query.code).slice(0, 30), residence)).devis });
+      } catch (e) {
+        if (e instanceof Promo.ErreurPromo) return res.json({ success: true, data: devis, promoErreur: e.message });
+        throw e;
+      }
+    }
     res.json({ success: true, data: devis });
   } catch (error) {
     console.error('Erreur devis :', error);

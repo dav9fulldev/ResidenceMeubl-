@@ -3516,3 +3516,57 @@ test('carte : positions approximatives (GPS vérifié décalé, sinon centre du 
   assert.equal(quartiers.size, appels.length, 'un quartier n\'est géocodé qu\'une fois');
   await db.collection('verifications').updateOne({ _id: 2 }, { $unset: { gps: '' } });
 });
+
+test('codes promo : créés par le partenaire, appliqués au devis et à la réservation, limites et période respectées', async () => {
+  const headersAdmin = await connexionAdmin();
+  const modele = await db.collection('residences').findOne({ id: 2 }, { projection: { _id: 0 } });
+  await db.collection('residences').insertOne({ ...modele, id: 9105, reference: 'PROMO-1', prix: 50000, entrepriseId: 'babi', statutVerification: 'verifiee', actif: true, tarifs: { reductionSemaine: 10, reductionMois: 0, saisons: [] }, disponibilite: { ...modele.disponibilite, statut: 'disponible', sejourMin: 1, sejourMax: 60 } });
+
+  // Création et contrôles
+  assert.equal((await api('/api/admin/promos', { method: 'POST', headers: headersAdmin, body: { code: 'x', type: 'pourcentage', valeur: 10 } })).status, 400);
+  assert.equal((await api('/api/admin/promos', { method: 'POST', headers: headersAdmin, body: { code: 'TROP', type: 'pourcentage', valeur: 95 } })).status, 400);
+  const cree = await api('/api/admin/promos', { method: 'POST', headers: headersAdmin, body: { code: 'fetes 2026', type: 'pourcentage', valeur: 20, maxUtilisations: 1, nuitsMin: 2 } });
+  assert.equal(cree.status, 201, JSON.stringify(cree.body));
+  assert.equal(cree.body.data.code, 'FETES2026');
+  assert.equal((await api('/api/admin/promos', { method: 'POST', headers: headersAdmin, body: { code: 'FETES2026', type: 'montant', valeur: 5000 } })).status, 409);
+
+  // Devis : 7 nuits à 50 000 = 350 000, −10 % semaine = 315 000, −20 % code = 252 000
+  const a = jourDansNJours(600);
+  const d = jourDansNJours(607);
+  const devis = (await api(`/api/residences/9105/devis?arrivee=${a}&depart=${d}&code=fetes2026`)).body;
+  assert.equal(devis.data.promo.code, 'FETES2026');
+  assert.equal(devis.data.promo.montant, 63000);
+  assert.equal(devis.data.total, 252000);
+  const inconnu = (await api(`/api/residences/9105/devis?arrivee=${a}&depart=${d}&code=NIMPORTE`)).body;
+  assert.match(inconnu.promoErreur, /n'existe pas/);
+  assert.equal(inconnu.data.total, 315000, 'devis normal si le code est refusé');
+  const court = (await api(`/api/residences/9105/devis?arrivee=${a}&depart=${jourDansNJours(601)}&code=FETES2026`)).body;
+  assert.match(court.promoErreur, /au moins 2 nuits/);
+
+  // Réservation au prix réduit ; le code est alors épuisé (1 utilisation)
+  const resa = await api('/api/reservations', { method: 'POST', body: nouvelleReservation({ residenceId: 9105, email: 'promo@example.com', dateArrivee: a, dateDepart: d, nombrePersonnes: 1, codePromo: 'fetes2026' }) });
+  assert.equal(resa.status, 201, JSON.stringify(resa.body));
+  assert.equal(resa.body.data.prixTotal, 252000);
+  assert.equal((await db.collection('reservations').findOne({ id: resa.body.data.id })).tarification.promo.code, 'FETES2026');
+  const liste = (await api('/api/admin/promos', { headers: headersAdmin })).body.data;
+  assert.equal(liste.find(p => p.code === 'FETES2026').utilisations, 1);
+  const epuise = await api('/api/reservations', { method: 'POST', body: nouvelleReservation({ residenceId: 9105, email: 'promo2@example.com', dateArrivee: jourDansNJours(620), dateDepart: jourDansNJours(627), nombrePersonnes: 1, codePromo: 'FETES2026' }) });
+  assert.equal(epuise.status, 400);
+  assert.match(epuise.body.message, /nombre d'utilisations/);
+
+  // Montant fixe, période future, désactivation ; un code ne vaut que chez son partenaire
+  const fixe = (await api('/api/admin/promos', { method: 'POST', headers: headersAdmin, body: { code: 'BIENVENUE', type: 'montant', valeur: 10000, debut: jourDansNJours(5) } })).body.data;
+  assert.match((await api(`/api/residences/9105/devis?arrivee=${a}&depart=${d}&code=BIENVENUE`)).body.promoErreur, /pas encore valable/);
+  await api(`/api/admin/promos/${fixe.id}`, { method: 'PUT', headers: headersAdmin, body: { debut: '' } });
+  assert.equal((await api(`/api/residences/9105/devis?arrivee=${a}&depart=${d}&code=BIENVENUE`)).body.data.total, 305000);
+  await api(`/api/admin/promos/${fixe.id}`, { method: 'PUT', headers: headersAdmin, body: { actif: false } });
+  assert.match((await api(`/api/residences/9105/devis?arrivee=${a}&depart=${d}&code=BIENVENUE`)).body.promoErreur, /n'existe pas/);
+  await db.collection('residences').updateOne({ id: 9105 }, { $set: { entrepriseId: 'autre_entreprise' } });
+  await api(`/api/admin/promos/${fixe.id}`, { method: 'PUT', headers: headersAdmin, body: { actif: true } });
+  assert.equal((await api(`/api/residences/9105/devis?arrivee=${a}&depart=${d}&code=BIENVENUE`)).status, 404, 'résidence d\'une entreprise non validée : invisible');
+  assert.equal((await api(`/api/admin/promos/${fixe.id}`, { method: 'DELETE', headers: headersAdmin })).status, 200);
+
+  await db.collection('reservations').deleteMany({ residenceId: 9105 });
+  await db.collection('residences').deleteOne({ id: 9105 });
+  await db.collection('codes_promo').deleteMany({});
+});

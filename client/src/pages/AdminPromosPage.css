@@ -1,0 +1,19 @@
+/* Codes promo du partenaire */
+.promo-form { padding: 18px 20px; margin-bottom: 18px; display: flex; flex-direction: column; gap: 14px; }
+.promo-grille { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px; }
+.promo-form label { display: flex; flex-direction: column; gap: 4px; font-size: 0.82rem; font-weight: 600; }
+.promo-form input:not([type="checkbox"]), .promo-form select {
+  padding: 8px 10px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); color: var(--text); font: inherit; font-weight: 400; min-width: 0;
+}
+.promo-ligne { display: flex; gap: 6px; }
+.promo-ligne input { flex: 1; }
+.promo-residences { border: 1px solid var(--border); border-radius: 10px; padding: 10px 12px; margin: 0; display: flex; flex-wrap: wrap; gap: 6px 16px; }
+.promo-residences legend { font-size: 0.82rem; font-weight: 600; padding: 0 4px; }
+.promo-residences label { flex-direction: row; align-items: center; gap: 6px; font-weight: 400; }
+.promo-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+.promo-code { font-weight: 700; letter-spacing: 0.04em; }
+.promo-copier { border: 0; background: transparent; color: var(--text-muted); cursor: pointer; padding: 2px 4px; }
+.promo-etat { font-size: 0.75rem; font-weight: 700; padding: 2px 8px; border-radius: 999px; white-space: nowrap; }
+.promo-etat.vert { background: #dcfce7; color: #166534; }
+.promo-etat.or { background: var(--gold-soft); color: var(--gold-ink); }
+.promo-etat.gris { background: var(--surface-2); color: var(--text-muted); }

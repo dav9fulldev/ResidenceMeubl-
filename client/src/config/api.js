@@ -80,6 +80,8 @@ export const API_ENDPOINTS = {
     // Calendriers synchronisés (iCal : Airbnb, Booking…)
     // Livret d'accueil d'une résidence
     welcomeBook: (id) => `${API_BASE_URL}/admin/residences/${encodeURIComponent(id)}/livret`,
+    // Codes promo du partenaire
+    promos: (chemin = '') => `${API_BASE_URL}/admin/promos${chemin}`,
     calendars: (id, chemin = '') => `${API_BASE_URL}/admin/residences/${encodeURIComponent(id)}/calendriers${chemin}`,
     blockedDates: (debut, fin) => `${API_BASE_URL}/admin/indisponibilites?debut=${debut}&fin=${fin}`,
     conversations: `${API_BASE_URL}/admin/messages`,

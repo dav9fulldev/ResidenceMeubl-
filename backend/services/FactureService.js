@@ -105,6 +105,7 @@ const FactureService = {
         lignes,
         sousTotal: t?.sousTotal ?? r.prixTotal,
         reduction: t?.reduction || null,
+        promo: t?.promo ? { libelle: t.promo.libelle, montant: t.promo.montant } : null,
         total: r.prixTotal,
         paiements,
         remboursements,

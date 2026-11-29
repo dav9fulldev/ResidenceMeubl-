@@ -34,6 +34,7 @@ async function connect(uri = process.env.MONGODB_URI, dbName = process.env.MONGO
     db.collection('indisponibilites').createIndex({ source: 1 }),
     db.collection('calendriers_externes').createIndex({ residenceId: 1 }),
     db.collection('abonnements_push').createIndex({ entrepriseId: 1 }),
+    db.collection('codes_promo').createIndex({ entrepriseId: 1, code: 1 }, { unique: true }),
     db.collection('abonnements_push').createIndex({ utilisateurId: 1 }),
     db.collection('calendrier_exports').createIndex({ jeton: 1 }, { unique: true }),
     db.collection('calendrier_exports').createIndex({ residenceId: 1 }, { unique: true }),

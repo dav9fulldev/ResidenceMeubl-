@@ -108,7 +108,7 @@ const Reservation = () => {
     setIsSubmitting(true);
     setSubmitError('');
     try {
-      const result = await createReservation(residence.id, data);
+      const result = await createReservation(residence.id, { ...data, codePromo: devis?.promo ? codePromo : '' });
       // Sans compte connecté : accès immédiat à cette réservation dans « Mes réservations »
       if (!compte && result.acces) setClientToken(result.acces);
       try {
@@ -142,7 +142,10 @@ const Reservation = () => {
     ? Math.round((Date.parse(`${depart}T00:00:00Z`) - Date.parse(`${arrivee}T00:00:00Z`)) / 86400000)
     : 0;
   // Prix exact du séjour (saisons, réductions) calculé par l'API ; estimation au prix de base en attendant
-  const devis = useDevis(residence?.id, arrivee, depart);
+  // Code promo du partenaire : saisi dans le récapitulatif, appliqué au devis puis à la réservation
+  const [codeSaisi, setCodeSaisi] = useState(searchParams.get('code') || '');
+  const [codePromo, setCodePromo] = useState(searchParams.get('code') || '');
+  const devis = useDevis(residence?.id, arrivee, depart, codePromo);
   const total = devis?.total ?? (residence && nuits > 0 ? nuits * Number(residence.price) : 0);
   const pctAcompte = Number(regles?.pourcentage) || 30;
   const acompte = Math.ceil(total * pctAcompte / 100);
@@ -427,6 +430,7 @@ const Reservation = () => {
                         <p key={`${l.libelle}-${l.prix}`}><span>{l.libelle !== 'Tarif normal' ? `${l.libelle} : ` : ''}{fcfa(l.prix)} × {pluriel(l.nuits, 'nuit', 'nuits')}</span><span>{fcfa(l.montant)}</span></p>
                       )) : <p><span>{fcfa(residence.price)} × {pluriel(nuits, 'nuit', 'nuits')}</span><span>{fcfa(total)}</span></p>}
                       {devis?.reduction && <p className="reduction"><span>{devis.reduction.libelle}</span><span>−{fcfa(devis.reduction.montant)}</span></p>}
+                      {devis?.promo && <p className="reduction"><span>{t('Code {code}', { code: devis.promo.code })}{devis.promo.type === 'pourcentage' ? ` (−${devis.promo.valeur} %)` : ''}</span><span>−{fcfa(devis.promo.montant)}</span></p>}
                       <p className="total"><span>{t('Total du séjour')}</span><span>{fcfa(total)}</span></p>
                       <p className="acompte"><span>{t('Acompte ({pct} %), après confirmation', { pct: pctAcompte })}</span><span>{fcfa(acompte)}</span></p>
                       <p className="maintenant"><span>{t('À payer maintenant')}</span><span>0 FCFA</span></p>
@@ -435,6 +439,18 @@ const Reservation = () => {
                     <p className="resa-recap-vide">{t('{prix} / nuit · choisissez vos dates pour voir le total.', { prix: fcfa(residence.price) })}</p>
                   )}
                 </div>
+                {nuits > 0 && (
+                  <div className="resa-promo">
+                    <label htmlFor="code-promo">{t('Code promo')}</label>
+                    <div>
+                      <input id="code-promo" value={codeSaisi} maxLength={20} autoComplete="off" onChange={(e) => setCodeSaisi(e.target.value.toUpperCase())}
+                        onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); setCodePromo(codeSaisi.trim()); } }} />
+                      <button type="button" className="btn btn-outline btn-sm" onClick={() => setCodePromo(codeSaisi.trim())} disabled={!codeSaisi.trim()}>{t('Appliquer')}</button>
+                    </div>
+                    {devis?.promo && <p className="resa-promo-ok">{t('Code appliqué : −{montant}', { montant: fcfa(devis.promo.montant) })}</p>}
+                    {devis?.promoErreur && codePromo && <p className="error-message" role="alert">{t(devis.promoErreur)}</p>}
+                  </div>
+                )}
               </div>
             </aside>
           )}

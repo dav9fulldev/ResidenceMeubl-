@@ -117,8 +117,14 @@ class ReservationService {
       }
 
       // Prix du séjour : saisons et réductions longs séjours (voir services/Tarifs.js)
-      const devis = require('./Tarifs').devis(residence, dateArrivee, dateDepart);
+      let devis = require('./Tarifs').devis(residence, dateArrivee, dateDepart);
       if (!devis) throw new Error('Dates de séjour invalides');
+      // Code promo du partenaire : appliqué puis compté (une utilisation par réservation envoyée)
+      const Promo = require('./PromoService');
+      if (dataReservation.codePromo) {
+        ({ devis } = await Promo.appliquer(devis, dataReservation.codePromo, residence));
+        if (devis.promo && !(await Promo.utiliser(devis.promo))) throw new Error('Ce code promo a atteint son nombre d\'utilisations');
+      }
       const reservation = new Reservation({
         ...dataReservation,
         residenceInfo: {
