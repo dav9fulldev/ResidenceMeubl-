@@ -113,8 +113,6 @@ const EN = {
 
   // Bandeau de connexion
   "Connexion au serveur en cours… cela peut prendre jusqu'à une minute.": 'Connecting to the server… this can take up to a minute.',
-  'Le serveur ne répond pas : vous consultez un aperçu du catalogue, la réservation est momentanément indisponible.':
-    'The server is not responding: you are viewing a preview of the catalogue, and booking is temporarily unavailable.',
   'Réessayer': 'Try again',
 
   // Erreur d'affichage
@@ -138,6 +136,8 @@ const EN = {
   "Besoin d'aide pour choisir ?": 'Need help choosing?',
   'Comparez vos résidences favorites et contactez-nous pour des conseils personnalisés.': 'Compare your favourite residences and contact us for personalised advice.',
   'Voir toutes les résidences': 'See all residences',
+  'Le serveur ne répond pas : la liste des résidences et la réservation sont momentanément indisponibles.': 'The server is not responding: residences and booking are temporarily unavailable.',
+  'Trop de requêtes depuis votre connexion : patientez quelques minutes, puis réessayez.': 'Too many requests from your connection: please wait a few minutes, then try again.',
 };
 
 export default EN;
