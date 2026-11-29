@@ -448,6 +448,8 @@ class EmailService {
   }
 
   async rappelVeille(r) {
+    // Livret d'accueil préparé par le partenaire : mis en avant la veille de l'arrivée
+    const livret = await require('./LivretService').livrets.findOne({ _id: Number(r.residenceId) }, { projection: { _id: 1 } }).catch(() => null);
     const e = this.etablissement;
     const res = r.residenceInfo || {};
     const lieu = [res.localisation, res.quartier, res.ville].filter(Boolean).join(', ');
@@ -473,8 +475,9 @@ class EmailService {
           ${lieu ? `<p style="margin:0 0 12px;"><strong>${t('Adresse :')}</strong> ${esc(lieu)}${carte ? ` · <a href="${esc(carte)}" style="color:#0F1A2E;">${t('Ouvrir dans Google Maps')}</a>` : ''}</p>` : ''}
           <p style="margin:0 0 4px;">${t('<strong>Contact de {nom}</strong> (pour l\'heure d\'arrivée et la remise des clés) :', { nom: esc(e.nom) })}</p>
           ${this.details(contact)}
+          ${livret ? `<p style="margin:0 0 12px;"><strong>${t('Votre livret d\'accueil est prêt')}</strong> : ${t('accès, clés, Wi-Fi et règles de la résidence, dans « Mes réservations ».')}</p>` : ''}
           <p style="margin:0;">${t('Pensez à prévenir de votre heure d\'arrivée. Bon séjour !')}</p>`,
-        bouton: { texte: t('Voir ma réservation'), url: await this.lienGestion(r.client) },
+        bouton: { texte: livret ? t('Ouvrir mon livret d\'accueil') : t('Voir ma réservation'), url: await this.lienGestion(r.client) },
       }),
     });
   }

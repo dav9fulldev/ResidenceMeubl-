@@ -20,6 +20,7 @@ const Verification = require('../services/VerificationService');
 const MessageService = require('../services/MessageService');
 const CalendrierService = require('../services/CalendrierService');
 const FactureService = require('../services/FactureService');
+const LivretService = require('../services/LivretService');
 
 // Limiter les tentatives de connexion (anti force brute)
 const loginLimiter = rateLimit({
@@ -37,6 +38,7 @@ const gererErreur = (res, error, contexte) => {
   }
   if (error instanceof EntrepriseService.ErreurEntreprise) return res.status(error.status).json({ success: false, message: error.message });
   if (error instanceof MessageService.ErreurMessage) return res.status(error.status).json({ success: false, message: error.message });
+  if (error instanceof LivretService.ErreurLivret) return res.status(error.status).json({ success: false, message: error.message });
   if (error instanceof FactureService.ErreurFacture) return res.status(error.status).json({ success: false, message: error.message });
   if (error instanceof CalendrierService.ErreurCalendrier) return res.status(error.status).json({ success: false, message: error.message });
   console.error(`Erreur ${contexte}:`, error);
@@ -168,6 +170,27 @@ router.get('/plateforme/apercu', superAdmin, async (req, res) => {
     });
   } catch (error) {
     gererErreur(res, error, 'lors du calcul de la vue d\'ensemble');
+  }
+});
+
+/**
+ * @route   GET /api/admin/residences/:id/livret
+ * @route   PUT /api/admin/residences/:id/livret   { adresse, itineraire, arrivee, depart, wifiNom, wifiCode, regles, contacts, infos }
+ * @desc    Livret d'accueil remis aux voyageurs avant l'arrivée
+ */
+router.get('/residences/:id/livret', async (req, res) => {
+  try {
+    res.json({ success: true, data: (await LivretService.lirePartenaire(req.params.id)).livret });
+  } catch (error) {
+    gererErreur(res, error, 'lors de la lecture du livret d\'accueil');
+  }
+});
+
+router.put('/residences/:id/livret', async (req, res) => {
+  try {
+    res.json({ success: true, data: await LivretService.enregistrer(req.params.id, req.body || {}) });
+  } catch (error) {
+    gererErreur(res, error, 'lors de l\'enregistrement du livret d\'accueil');
   }
 });
 

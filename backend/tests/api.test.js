@@ -3443,3 +3443,50 @@ test('Emails au voyageur : dans la langue de la réservation (anglais ou frança
   assert.match(fr.html, /Votre séjour commence demain/);
   assert.match(fr.html, /Bonjour John,/);
 });
+
+test('livret d\'accueil : saisi par le partenaire, visible par le voyageur confirmé à partir de J-2, jamais public', async () => {
+  const headersAdmin = await connexionAdmin();
+  const modele = await db.collection('residences').findOne({ id: 2 }, { projection: { _id: 0 } });
+  await db.collection('residences').insertOne({ ...modele, id: 9104, reference: 'LIVRET-1', entrepriseId: 'babi', statutVerification: 'verifiee', actif: true, disponibilite: { ...modele.disponibilite, statut: 'disponible', sejourMin: 1, sejourMax: 60 } });
+
+  const vide = await api('/api/admin/residences/9104/livret', { headers: headersAdmin });
+  assert.equal(vide.status, 200);
+  assert.equal(vide.body.data.wifiCode, '');
+  const maj = await api('/api/admin/residences/9104/livret', { method: 'PUT', headers: headersAdmin, body: { adresse: 'Rue des Jardins, villa 12', wifiNom: 'BABI-12', wifiCode: 'secret-wifi-42', regles: 'Pas de fête après 22 h.', x: 'ignoré' } });
+  assert.equal(maj.status, 200);
+  assert.equal(maj.body.data.wifiCode, 'secret-wifi-42');
+  assert.ok(!('x' in maj.body.data));
+  assert.equal((await api('/api/admin/residences/999999/livret', { headers: headersAdmin })).status, 404);
+  // Jamais sur la fiche publique
+  assert.ok(!JSON.stringify((await api('/api/residences/9104')).body).includes('secret-wifi-42'));
+
+  // Réservation dans 10 jours : pas encore visible, même confirmée
+  const resa = await api('/api/reservations', { method: 'POST', body: nouvelleReservation({ residenceId: 9104, email: 'livret@example.com', dateArrivee: jourDansNJours(10), dateDepart: jourDansNJours(13), nombrePersonnes: 1 }) });
+  const id = resa.body.data.id;
+  const acces = await api('/api/client/acces', { method: 'POST', body: { email: 'livret@example.com', reference: id } });
+  const hc = { Authorization: `Bearer ${acces.body.data.token}` };
+  assert.equal((await api(`/api/client/reservations/${id}/livret`, { headers: hc })).status, 409, 'demande non confirmée');
+  await db.collection('reservations').updateOne({ id }, { $set: { statut: 'confirmee' } });
+  const tot = await api(`/api/client/reservations/${id}/livret`, { headers: hc });
+  assert.equal(tot.status, 409);
+  assert.match(tot.body.message, /à partir du/);
+  let vue = (await api('/api/client/reservations', { headers: hc })).body.data.find(r => r.id === id);
+  assert.equal(vue.livret.disponible, false);
+  assert.equal(vue.livret.depuis, jourDansNJours(8));
+
+  // Arrivée dans 2 jours : visible, avec les contacts du partenaire
+  await db.collection('reservations').updateOne({ id }, { $set: { 'dates.arrivee': jourDansNJours(2), 'dates.depart': jourDansNJours(5) } });
+  const ok = await api(`/api/client/reservations/${id}/livret`, { headers: hc });
+  assert.equal(ok.status, 200, JSON.stringify(ok.body));
+  assert.equal(ok.body.data.livret.wifiCode, 'secret-wifi-42');
+  assert.equal(ok.body.data.livret.regles, 'Pas de fête après 22 h.');
+  vue = (await api('/api/client/reservations', { headers: hc })).body.data.find(r => r.id === id);
+  assert.equal(vue.livret.disponible, true);
+
+  // Un autre voyageur n'y a pas accès
+  const autre = await api('/api/client/acces', { method: 'POST', body: { email: 'autre-livret@example.com', reference: id } });
+  assert.notEqual(autre.status, 200);
+  await db.collection('reservations').deleteMany({ residenceId: 9104 });
+  await db.collection('residences').deleteOne({ id: 9104 });
+  await db.collection('livrets').deleteOne({ _id: 9104 });
+});

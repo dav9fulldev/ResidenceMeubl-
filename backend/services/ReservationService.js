@@ -228,7 +228,9 @@ class ReservationService {
     const notes = await Avis.pourReservations(docs.map(d => d.id));
     // Messagerie : messages du partenaire non lus
     const nonLus = await require('./MessageService').nonLusVoyageur(docs.map(d => d.id));
-    return docs.map(d => ({ ...vueClient(d), maNote: notes.get(d.id) ?? null, peutNoter: !notes.has(d.id) && Avis.notable(d), messagesNonLus: nonLus[d.id] || 0 }));
+    // Livret d'accueil : disponible quelques jours avant l'arrivée
+    const livrets = await require('./LivretService').etatPourReservations(docs);
+    return docs.map(d => ({ ...vueClient(d), maNote: notes.get(d.id) ?? null, peutNoter: !notes.has(d.id) && Avis.notable(d), messagesNonLus: nonLus[d.id] || 0, livret: livrets.get(d.id) || null }));
   }
 
   /**

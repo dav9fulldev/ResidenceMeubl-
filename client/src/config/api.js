@@ -48,6 +48,7 @@ export const API_ENDPOINTS = {
     messages: (id) => `${API_BASE_URL}/client/reservations/${encodeURIComponent(id)}/messages`,
     // Facture / reçu du séjour, coordonnées de facturation (entreprise)
     invoice: (id) => `${API_BASE_URL}/client/reservations/${encodeURIComponent(id)}/facture`,
+    welcomeBook: (id) => `${API_BASE_URL}/client/reservations/${encodeURIComponent(id)}/livret`,
     billing: (id) => `${API_BASE_URL}/client/reservations/${encodeURIComponent(id)}/facturation`,
   },
   companies: {
@@ -75,6 +76,8 @@ export const API_ENDPOINTS = {
     team: (chemin = '') => `${API_BASE_URL}/admin/equipe${chemin}`,
     // Messagerie avec les voyageurs
     // Calendriers synchronisés (iCal : Airbnb, Booking…)
+    // Livret d'accueil d'une résidence
+    welcomeBook: (id) => `${API_BASE_URL}/admin/residences/${encodeURIComponent(id)}/livret`,
     calendars: (id, chemin = '') => `${API_BASE_URL}/admin/residences/${encodeURIComponent(id)}/calendriers${chemin}`,
     blockedDates: (debut, fin) => `${API_BASE_URL}/admin/indisponibilites?debut=${debut}&fin=${fin}`,
     conversations: `${API_BASE_URL}/admin/messages`,

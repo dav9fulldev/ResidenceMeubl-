@@ -153,7 +153,7 @@ const EN = {
   'étoiles': 'stars',
   'Avis des voyageurs': 'Guest reviews',
   'Pas encore d\'avis. Seuls les voyageurs qui ont séjourné ici peuvent noter la résidence.': 'No reviews yet. Only guests who have stayed here can rate the residence.',
-  '{n} avis': '{n} review(s)',
+  '{n} avis': '{n} reviews',
   'Réponse du partenaire': 'Partner\'s reply',
   'Avis vérifiés : seuls les voyageurs ayant séjourné via BABI RESIDENCE peuvent noter.': 'Verified reviews: only guests who stayed through BABI RESIDENCE can leave a rating.',
   'Donnez une note globale et notez les quatre critères.': 'Give an overall rating and rate all four criteria.',
@@ -181,6 +181,22 @@ const EN = {
   'Paiement en ligne': 'Online payment',
   'Orange Money': 'Orange Money',
   'MTN Mobile Money': 'MTN Mobile Money',
+  // Livret d'accueil
+  'Votre livret d\'accueil (accès, clés, Wi-Fi) sera disponible ici à partir du {date}.': 'Your welcome guide (access, keys, Wi-Fi) will be available here from {date}.',
+  'Livret d\'accueil': 'Welcome guide',
+  'Du {arrivee} au {depart}': 'From {arrivee} to {depart}',
+  'Réseau': 'Network',
+  'Mot de passe': 'Password',
+  'Copié': 'Copied',
+  'Copier': 'Copy',
+  'Adresse': 'Address',
+  'Comment venir': 'Getting there',
+  'Arrivée et clés': 'Arrival and keys',
+  'Règles de la maison': 'House rules',
+  'Contacts utiles': 'Useful contacts',
+  'Bon à savoir': 'Good to know',
+  'Ouvrir dans Google Maps': 'Open in Google Maps',
+  'Gardez ces informations pour vous : elles sont réservées aux voyageurs de ce séjour.': 'Please keep this information to yourself: it is for the guests of this stay only.',
 };
 
 export default EN;
