@@ -137,10 +137,31 @@ app.use(express.json({ limit: '100kb' }));
 app.use(express.urlencoded({ extended: false, limit: '100kb' }));
 
 // ✅ Limiter les requêtes globales pour protéger contre le spam
+// Utilisateur connecté (jeton signé valide : partenaire, administrateur, voyageur) : son propre quota,
+// compté par compte et plus large (le back-office charge beaucoup de données et se rafraîchit seul).
+// Visiteurs anonymes et jetons invalides : quota par adresse IP. La connexion a sa propre limite.
+const AuthServiceLimite = require('./services/AuthService');
+const cleSession = (req) => {
+  const [type, jeton] = String(req.headers.authorization || '').split(' ');
+  if (type !== 'Bearer' || !jeton) return null;
+  const d = AuthServiceLimite.verifierJeton(jeton);
+  if (!d) return null;
+  return `${d.role || 'session'}:${d.uid || d.cid || d.email || d.sub || ''}`;
+};
+app.use('/api/', (req, res, next) => { req.cleSession = cleSession(req); next(); });
+
+const sessionLimiter = rateLimit({
+  keyGenerator: (req) => req.cleSession,
+  skip: (req) => process.env.NODE_ENV === 'test' || !req.cleSession,
+  windowMs: 15 * 60 * 1000,
+  max: 2000,
+  message: { success: false, message: 'Trop de requêtes, veuillez réessayer dans quelques minutes.' },
+});
+
 const globalLimiter = rateLimit({
   keyGenerator: cleLimite, // IP réelle du visiteur (voir middleware/clientIp.js)
   // photos : servies en cache ; référencement : relayé par Vercel (une seule adresse IP pour tous les robots)
-  skip: (req) => process.env.NODE_ENV === 'test' || req.path.startsWith('/photos/') || req.path.startsWith('/seo/') || req.path.startsWith('/calendrier/'),
+  skip: (req) => process.env.NODE_ENV === 'test' || Boolean(req.cleSession) || req.path.startsWith('/photos/') || req.path.startsWith('/seo/') || req.path.startsWith('/calendrier/'),
   windowMs: 15 * 60 * 1000, // 15 minutes
   max: 100, // max 100 requêtes par IP
   message: { 
@@ -149,7 +170,7 @@ const globalLimiter = rateLimit({
   }
 });
 
-app.use('/api/', globalLimiter);
+app.use('/api/', sessionLimiter, globalLimiter);
 
 // ✅ Routes de l'API
 // Identité publique de l'établissement (coordonnées, réseaux) pour le site
