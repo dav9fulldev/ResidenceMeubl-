@@ -1,10 +1,13 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, Suspense, lazy } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { FaCalendarAlt, FaTimes } from 'react-icons/fa';
+import { FaCalendarAlt, FaTimes, FaList, FaMapMarkedAlt } from 'react-icons/fa';
 import { API_ENDPOINTS } from '../config/api';
 import { useResidences } from '../context/ResidencesContext';
 import SmartSearch, { CriteresCompris } from '../components/SmartSearch';
 import ResidenceCard from '../components/ResidenceCard';
+
+// Carte chargée seulement quand on l'ouvre (Leaflet)
+const CarteResidences = lazy(() => import(/* webpackChunkName: "carte" */ '../components/CarteResidences'));
 import { scoreIci } from '../utils/booster';
 import './Residences.css';
 import useSeo from '../hooks/useSeo';
@@ -33,6 +36,8 @@ const Residences = () => {
   const depart = params.get('depart') || '';
   const personnes = Number(params.get('personnes')) || 0;
   const quartier = params.get('quartier') || '';
+  const vueCarte = params.get('vue') === 'carte';
+  const changerVue = (carte) => setParams((p) => { const n = new URLSearchParams(p); if (carte) n.set('vue', 'carte'); else n.delete('vue'); return n; }, { replace: true });
   // Type de séjour (liens du pied de page) : court, long, standing
   const sejour = ['court', 'long', 'standing'].includes(params.get('sejour')) ? params.get('sejour') : '';
   const [libres, setLibres] = useState(null); // ids libres sur les dates (null = pas de dates)
@@ -242,8 +247,20 @@ const Residences = () => {
           </div>
         )}
 
+        {/* Liste ou carte */}
+        <div className="vue-choix" role="group" aria-label={t('Affichage')}>
+          <button type="button" className={!vueCarte ? 'actif' : ''} aria-pressed={!vueCarte} onClick={() => changerVue(false)}><FaList aria-hidden="true" /> {t('Liste')}</button>
+          <button type="button" className={vueCarte ? 'actif' : ''} aria-pressed={vueCarte} onClick={() => changerVue(true)}><FaMapMarkedAlt aria-hidden="true" /> {t('Carte')}</button>
+        </div>
+
+        {vueCarte && affichees.length > 0 && (
+          <Suspense fallback={<p className="carte-note">{t('Chargement de la carte…')}</p>}>
+            <CarteResidences residences={affichees} requete={requete} />
+          </Suspense>
+        )}
+
         {/* Grille des résidences */}
-        {affichees.length > 0 ? (
+        {vueCarte && affichees.length > 0 ? null : affichees.length > 0 ? (
           <div className="rc-grille">
             {affichees.map((residence, index) => (
               <ResidenceCard

@@ -13,6 +13,8 @@ export const API_ENDPOINTS = {
     // Être prévenu par email si la résidence se libère à ces dates
     alert: (id) => `${API_BASE_URL}/residences/${encodeURIComponent(id)}/alertes`,
     available: `${API_BASE_URL}/residences/disponibles`,
+    // Positions approximatives pour la carte
+    map: `${API_BASE_URL}/residences/carte`,
     smartSearch: `${API_BASE_URL}/residences/recherche-ia`,
     similar: (id) => `${API_BASE_URL}/residences/${id}/similaires`,
     report: (id) => `${API_BASE_URL}/residences/${id}/signalement`,

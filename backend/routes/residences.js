@@ -133,6 +133,19 @@ router.get('/quartiers/:ville', async (req, res) => {
  * @desc    Résidences libres sur une période (recherche par dates de l'accueil)
  * @access  Public
  */
+/**
+ * @route   GET /api/residences/carte
+ * @desc    Positions des résidences pour la carte (approximatives : jamais l'adresse exacte)
+ */
+router.get('/carte', async (req, res) => {
+  try {
+    res.set('Cache-Control', 'public, max-age=300').json({ success: true, data: await require('../services/CarteService').positions() });
+  } catch (error) {
+    console.error('Erreur carte :', error);
+    res.status(500).json({ success: false, message: 'Erreur lors du chargement de la carte' });
+  }
+});
+
 router.get('/disponibles', async (req, res) => {
   const { arrivee, depart } = req.query;
   const date = /^\d{4}-\d{2}-\d{2}$/;

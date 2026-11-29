@@ -3490,3 +3490,29 @@ test('livret d\'accueil : saisi par le partenaire, visible par le voyageur confi
   await db.collection('residences').deleteOne({ id: 9104 });
   await db.collection('livrets').deleteOne({ _id: 9104 });
 });
+
+test('carte : positions approximatives (GPS vérifié décalé, sinon centre du quartier mis en cache), jamais l\'adresse exacte', async (t) => {
+  const Carte = require('../services/CarteService');
+  const appels = [];
+  t.mock.method(Carte, 'geocoder', async (quartier, ville) => { appels.push(`${quartier}|${ville}`); return { lat: 5.35 + appels.length / 100, lng: -4.0 }; });
+  await db.collection('geocodage').deleteMany({});
+  await db.collection('verifications').updateOne({ _id: 2 }, { $set: { gps: { lat: 5.36, lng: -3.99 } } }, { upsert: true });
+
+  const r1 = await api('/api/residences/carte');
+  assert.equal(r1.status, 200);
+  const deux = r1.body.data.find(p => p.id === 2);
+  assert.equal(deux.precision, 'approx');
+  // Décalage de 150 à 300 m (1° de latitude ≈ 111 km)
+  const distance = Math.hypot((deux.lat - 5.36) * 111320, (deux.lng + 3.99) * 111320 * Math.cos(5.36 * Math.PI / 180));
+  assert.ok(distance >= 140 && distance <= 310, `décalage ${distance} m`);
+  assert.ok(r1.body.data.some(p => p.precision === 'quartier'));
+  assert.ok(appels.length <= 5, 'au plus 5 quartiers géocodés par appel');
+  const nbAppels = appels.length;
+  // Deuxième appel : cache, mêmes positions
+  const r2 = await api('/api/residences/carte');
+  assert.deepEqual(r2.body.data.find(p => p.id === 2), deux);
+  assert.equal(appels.length - nbAppels <= 5, true);
+  const quartiers = new Set(appels);
+  assert.equal(quartiers.size, appels.length, 'un quartier n\'est géocodé qu\'une fois');
+  await db.collection('verifications').updateOne({ _id: 2 }, { $unset: { gps: '' } });
+});

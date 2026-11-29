@@ -538,6 +538,7 @@ class ReservationService {
       this.envoyerRappelsVeille().catch(e => console.error('⚠️ Rappels de la veille :', e.message));
       require('./AlerteService').verifier({ emails: this.emailService }).catch(e => console.error('⚠️ Alertes de disponibilité :', e.message));
       require('./ResumeService').envoyer({ emails: this.emailService }).catch(e => console.error('⚠️ Résumés de la semaine :', e.message));
+      require('./CarteService').positions().catch(e => console.error('⚠️ Carte :', e.message)); // géocode les nouveaux quartiers
       require('./CalendrierService').synchroniserTout().catch(e => console.error('⚠️ Calendriers externes :', e.message));
     };
     lancer();
