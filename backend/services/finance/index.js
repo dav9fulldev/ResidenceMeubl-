@@ -575,7 +575,7 @@ const Finance = {
     }
     // Protection contre l'injection de formules dans Excel
     const cellule = (v) => { let s = String(v ?? ''); if (/^[=+\-@\t\r]/.test(s)) s = `'${s}`; return `"${s.replace(/"/g, '""')}"`; };
-    return `﻿${lignes.map(l => l.map(cellule).join(';')).join('\r\n')}`;
+    return `\uFEFF${lignes.map(l => l.map(cellule).join(';')).join('\r\n')}`;
   },
 
   // ---------- Espace de l'entreprise ----------

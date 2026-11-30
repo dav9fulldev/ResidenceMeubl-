@@ -748,7 +748,7 @@ test('acompte en mode simulation : QR officiel, paiement, emails, statistiques',
   assert.ok(qrPayload.includes('1103400'), 'QR dynamique (catégorie 400)');
   assert.match(qrSvg, /^<svg/);
 
-  let suivi = await api(`/api/client/reservations/${id}/acompte/${txId}`, { headers: headersClient });
+  const suivi = await api(`/api/client/reservations/${id}/acompte/${txId}`, { headers: headersClient });
   assert.equal(suivi.body.data.statut, 'en_attente');
 
   const simule = await api(`/api/client/reservations/${id}/acompte/${txId}/simuler`, { method: 'POST', headers: headersClient });
@@ -1099,7 +1099,7 @@ test('politique de remboursement par paliers : 100 % pendant 5 jours, puis 50 %,
   assert.equal(vueClient.acompte.politique.remboursable, false);
   await api(`/api/client/reservations/${id}/annulation`, { method: 'POST', headers: headersClient, body: {} });
   await api(`/api/reservations/${id}/annulation`, { method: 'PUT', headers: headersAdmin, body: { decision: 'accepter' } });
-  let r = await db.collection('reservations').findOne({ id });
+  const r = await db.collection('reservations').findOne({ id });
   assert.equal(r.statut, 'annulee');
   assert.equal(r.acompte.remboursement.statut, 'non_remboursable');
   assert.deepEqual(retours, []);
@@ -1454,7 +1454,7 @@ test('solde du séjour : en ligne après l\'acompte, sur place par l\'admin, rap
   // Annulation acceptée : solde à rembourser, puis marqué rendu
   await api(`/api/client/reservations/${id}/annulation`, { method: 'POST', headers: headersClient, body: {} });
   await api(`/api/reservations/${id}/annulation`, { method: 'PUT', headers: headersAdmin, body: { decision: 'accepter' } });
-  let admin = (await api('/api/reservations', { headers: headersAdmin })).body.data.find(r => r.id === id);
+  const admin = (await api('/api/reservations', { headers: headersAdmin })).body.data.find(r => r.id === id);
   assert.equal(admin.solde.remboursement.statut, 'a_rembourser');
   const rendu = await api(`/api/reservations/${id}/solde/remboursement`, { method: 'PUT', headers: headersAdmin, body: { reference: 'ESPECES-01' } });
   assert.equal(rendu.status, 200);
@@ -1503,7 +1503,7 @@ test('multi-entreprises : inscription, cloisonnement des données, validation et
   const envoyes = [];
   for (const nom of ['sendBienvenueEntreprise', 'sendNouvelleEntrepriseAdmin', 'sendStatutEntreprise']) {
     const original = emails[nom];
-    emails[nom] = async (...args) => { envoyes.push(nom); };
+    emails[nom] = async () => { envoyes.push(nom); };
     t.after(() => { emails[nom] = original; });
   }
   t.after(async () => { await db.collection('parametres').deleteMany({}); await Settings.charger(); });
@@ -1658,7 +1658,7 @@ test('vérification des résidences : dossier, photos, décision de la plateform
   const envoyes = [];
   for (const nom of ['sendBienvenueEntreprise', 'sendNouvelleEntrepriseAdmin', 'sendStatutEntreprise', 'sendAlerteVerification', 'sendDecisionVerification']) {
     const original = emails[nom];
-    emails[nom] = async (...args) => { envoyes.push(nom); };
+    emails[nom] = async () => { envoyes.push(nom); };
     t.after(() => { emails[nom] = original; });
   }
   const attendreEmail = async (nom) => { for (let i = 0; i < 20 && !envoyes.includes(nom); i++) await new Promise(r => setTimeout(r, 25)); return envoyes.includes(nom); };

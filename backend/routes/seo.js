@@ -22,7 +22,7 @@ const court = (t, max) => {
   const s = String(t || '').replace(/\s+/g, ' ').trim();
   return s.length > max ? `${s.slice(0, max - 1).replace(/\s+\S*$/, '')}…` : s;
 };
-const fcfa = (n) => `${Math.round(Number(n) || 0).toLocaleString('fr-FR').replace(/ | /g, ' ')} FCFA`;
+const fcfa = (n) => `${Math.round(Number(n) || 0).toLocaleString('fr-FR').replace(/\u202f|\u00a0/g, ' ')} FCFA`;
 
 // Pages publiques indexables (les autres : réservation, favoris, espace client… ne le sont pas)
 const PAGES = {

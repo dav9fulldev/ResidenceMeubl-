@@ -29,7 +29,7 @@ const AdminCalendarPage = () => {
   const [enCours, setEnCours] = useState(false);
   const [message, setMessage] = useState('');
 
-  const debut = new Date(Date.UTC(mois.a, mois.m, 1));
+  const debut = useMemo(() => new Date(Date.UTC(mois.a, mois.m, 1)), [mois.a, mois.m]);
   const nbJours = new Date(Date.UTC(mois.a, mois.m + 1, 0)).getUTCDate();
   const jours = Array.from({ length: nbJours }, (_, i) => new Date(Date.UTC(mois.a, mois.m, i + 1)));
   const finIso = iso(new Date(Date.UTC(mois.a, mois.m, nbJours + 1)));

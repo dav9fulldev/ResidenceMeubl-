@@ -272,7 +272,7 @@ app.use('*', (req, res) => {
 });
 
 // ✅ Gestion globale des erreurs
-app.use((error, req, res, next) => {
+app.use((error, req, res, _next) => {
   // Requête trop volumineuse ou JSON mal formé : erreur du client, sans trace ni détail interne
   if (error.type === 'entity.too.large') {
     return res.status(413).json({ success: false, message: 'Requête trop volumineuse' });
