@@ -16,6 +16,9 @@ const db = require('../db');
 let cles = null;
 
 const PushService = {
+  // Envoi d'une notification (remplaçable dans les tests : les fonctions de web-push 4, module ESM, ne le sont pas)
+  envoyerA: (abonnement, charge, options) => webpush.sendNotification(abonnement, charge, options),
+
   get abonnements() { return db.collection('abonnements_push'); },
 
   /** Clés VAPID (variables d'environnement, sinon générées une fois et conservées en base). */
@@ -80,7 +83,7 @@ const PushService = {
     let ok = 0;
     await Promise.all(liste.map(async (a) => {
       try {
-        await webpush.sendNotification(a.abonnement, charge, { TTL: 86400, urgency: 'high', vapidDetails: { subject: sujet, publicKey, privateKey } });
+        await this.envoyerA(a.abonnement, charge, { TTL: 86400, urgency: 'high', vapidDetails: { subject: sujet, publicKey, privateKey } });
         ok += 1;
       } catch (e) {
         if (e.statusCode === 404 || e.statusCode === 410) await this.abonnements.deleteOne({ _id: a._id });
