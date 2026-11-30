@@ -3349,10 +3349,9 @@ test('facture / reçu : après paiement, numéro chronologique figé, entreprise
 });
 
 test('notifications push : abonnement par appareil, nouvelle réservation et message notifiés au partenaire, abonnement expiré retiré', async (t) => {
-  const webpush = require('web-push');
   const Push = require('../services/PushService');
   const envoyes = [];
-  t.mock.method(webpush, 'sendNotification', async (abonnement, charge) => {
+  t.mock.method(Push, 'envoyerA', async (abonnement, charge) => {
     if (abonnement.endpoint.includes('expire')) { const e = new Error('Gone'); e.statusCode = 410; throw e; }
     envoyes.push({ endpoint: abonnement.endpoint, ...JSON.parse(charge) });
   });
