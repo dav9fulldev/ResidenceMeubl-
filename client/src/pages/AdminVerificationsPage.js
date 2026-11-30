@@ -163,7 +163,7 @@ const AdminVerificationsPage = () => {
               {choisie.gps
                 ? <>
                   <a className="verif-lien" href={carte(choisie.gps)} target="_blank" rel="noopener noreferrer"><FaExternalLinkAlt aria-hidden="true" /> {choisie.gps.lat}, {choisie.gps.lng} (Google Maps)</a>
-                  {choisie.w3w && <a className="verif-lien" href={choisie.w3w.lien} target="_blank" rel="noopener noreferrer"><FaExternalLinkAlt aria-hidden="true" /> ///{choisie.w3w.mots}{choisie.w3w.lieuProche ? ` (${choisie.w3w.lieuProche})` : ''} (what3words)</a>}
+                  {choisie.w3w && <a className="verif-lien" href={choisie.w3w.lien} target="_blank" rel="noopener noreferrer"><FaExternalLinkAlt aria-hidden="true" /> {'///'}{choisie.w3w.mots}{choisie.w3w.lieuProche ? ` (${choisie.w3w.lieuProche})` : ''} (what3words)</a>}
                 </>
                 : <p className="verif-aide">Non renseignée.</p>}
 

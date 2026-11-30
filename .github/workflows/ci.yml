@@ -8,7 +8,7 @@ on:
 
 jobs:
   backend:
-    name: Backend - tests
+    name: Backend - lint et tests
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -21,10 +21,11 @@ jobs:
           cache: npm
           cache-dependency-path: backend/package-lock.json
       - run: npm ci
+      - run: npm run lint
       - run: npm test
 
   frontend:
-    name: Frontend - build
+    name: Frontend - lint et build
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -37,6 +38,7 @@ jobs:
           cache: npm
           cache-dependency-path: client/package-lock.json
       - run: npm ci
+      - run: npm run lint
       - run: npm run build
         env:
           REACT_APP_API_URL: https://api.example.invalid/api

@@ -12,7 +12,7 @@ Plateforme de réservation de résidences meublées à Abidjan, **ouverte aux en
 | **Paiements** | **PI-SPI** (BCEAO) et **GeniusPay** (Wave, Orange Money, MTN, Moov, carte) |
 | **Emails** | API **Brevo** (SMTP Gmail en local) |
 | **IA** | Voyage AI `voyage-4-lite` + reconnaissance vocale du navigateur |
-| **Qualité et sécurité** | Tests automatisés, CodeQL, OWASP Dependency-Check, OWASP ZAP, Dependabot, Vercel Analytics |
+| **Qualité et sécurité** | ESLint, tests automatisés, CodeQL, OWASP Dependency-Check, OWASP ZAP, Dependabot, Vercel Analytics |
 
 Mise en ligne : voir [DEPLOIEMENT.md](DEPLOIEMENT.md).
 
@@ -286,7 +286,7 @@ Le super-administrateur n'est pas concerné : son mot de passe est la variable `
 RESIDENCE/
 ├── .github/
 │   ├── workflows/
-│   │   ├── ci.yml                    # Tests de l'API + compilation du site
+│   │   ├── ci.yml                    # Lint, tests de l'API + compilation du site
 │   │   ├── codeql-analysis.yml       # Analyse du code (SAST)
 │   │   ├── dependency-check.yml      # OWASP Dependency-Check (failles des dépendances)
 │   │   └── zap-baseline.yml          # OWASP ZAP, analyse passive hebdomadaire de la production
@@ -331,6 +331,13 @@ npm start                 # http://localhost:3001
 cd backend && npm test    # MongoDB en mémoire, aucun appel aux prestataires
 ```
 
+**4. Lint (ESLint)**
+```bash
+cd backend && npm run lint     # ou npm run lint:fix pour corriger ce qui peut l'être automatiquement
+cd client  && npm run lint
+```
+Règles dans `backend/eslint.config.js` et `client/eslint.config.js` (règles recommandées d'ESLint, React et hooks React). Une erreur bloque la CI ; un avertissement non.
+
 > **macOS et iCloud** : si le projet est dans `Documents` synchronisé avec iCloud, iCloud peut vider des fichiers de `node_modules` et bloquer Node. Supprimez `node_modules` puis relancez `npm install`.
 
 ---
@@ -338,8 +345,8 @@ cd backend && npm test    # MongoDB en mémoire, aucun appel aux prestataires
 ## Contribuer
 
 1. Partir de `main` à jour : `git checkout main && git pull`, puis créer une branche.
-2. Ouvrir une PR vers `main` : les tests, la compilation, CodeQL et Dependency-Check s'exécutent.
-3. **Ne fusionner que si toutes les vérifications sont au vert.** Une croix rouge sur « Backend - tests » ou « Frontend - build » signifie que le site ne fonctionnera plus.
+2. Ouvrir une PR vers `main` : le lint, les tests, la compilation, CodeQL et Dependency-Check s'exécutent.
+3. **Ne fusionner que si toutes les vérifications sont au vert.** Une croix rouge sur « Backend - lint et tests » ou « Frontend - lint et build » signifie que le site ne fonctionnera plus.
 4. PR de Dependabot : fusionner les mises à jour mineures au vert ; les versions majeures d'Express et de Babel sont ignorées (migrations à planifier).
 
 ---

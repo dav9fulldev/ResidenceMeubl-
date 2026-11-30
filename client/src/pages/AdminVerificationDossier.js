@@ -154,7 +154,7 @@ const AdminVerificationDossier = () => {
           <div className="verif-w3w">
             <p className="verif-aide"><strong>Ou avec what3words</strong> : ouvrez l'application what3words devant la porte du logement et recopiez ses trois mots. C'est la position la plus précise (carré de 3 m).</p>
             <div className="verif-actions">
-              <label className="verif-w3w-champ"><span aria-hidden="true">///</span>
+              <label className="verif-w3w-champ"><span aria-hidden="true">{'///'}</span>
                 <input value={mots} onChange={(e) => setMots(e.target.value.replace(/^\/+/, ''))} placeholder="table.lampe.soleil" aria-label="Adresse what3words (trois mots)" autoCapitalize="none" autoCorrect="off" spellCheck={false} />
               </label>
               <button type="button" className="adm-btn principal" disabled={!!enCours || !/^[^.\s]+\.[^.\s]+\.[^.\s]+$/.test(mots.trim())}
@@ -164,7 +164,7 @@ const AdminVerificationDossier = () => {
             </div>
           </div>
         )}
-        {d.w3w && <a className="verif-lien" href={d.w3w.lien} target="_blank" rel="noopener noreferrer"><FaExternalLinkAlt aria-hidden="true" /> ///{d.w3w.mots}{d.w3w.lieuProche ? ` (${d.w3w.lieuProche})` : ''}</a>}
+        {d.w3w && <a className="verif-lien" href={d.w3w.lien} target="_blank" rel="noopener noreferrer"><FaExternalLinkAlt aria-hidden="true" /> {'///'}{d.w3w.mots}{d.w3w.lieuProche ? ` (${d.w3w.lieuProche})` : ''}</a>}
         {d.gps && <a className="verif-lien" href={carte(d.gps)} target="_blank" rel="noopener noreferrer"><FaExternalLinkAlt aria-hidden="true" /> Vérifier sur Google Maps</a>}
       </section>
 

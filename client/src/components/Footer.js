@@ -16,10 +16,10 @@ const Footer = () => {
   useLocation(); // relu à chaque page : le lien suit la session du client
   const clientConnu = Boolean(getClientToken());
   const reseaux = [
-    ['Facebook', etab.facebook, <FaFacebook />],
-    ['Instagram', etab.instagram, <FaInstagram />],
-    ['TikTok', etab.tiktok, <FaTiktok />],
-    ['X', etab.x, <FaXTwitter />],
+    ['Facebook', etab.facebook, <FaFacebook key="facebook" />],
+    ['Instagram', etab.instagram, <FaInstagram key="instagram" />],
+    ['TikTok', etab.tiktok, <FaTiktok key="tiktok" />],
+    ['X', etab.x, <FaXTwitter key="x" />],
   ].filter(([, url]) => url);
 
   return (

@@ -97,6 +97,8 @@ const PaiementAcompte = ({ reservation, token, onPaye, onFermer, direct = null, 
       clearInterval(minuterie.current);
       document.removeEventListener('visibilitychange', auRetour);
     };
+    // objet, solde et t ne changent pas pendant un paiement : ne pas relancer le suivi pour eux
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [paiement, statut, urlAcompte, token, onPaye]);
 
   // Paiement en un geste : envoi immédiat puis ouverture de l'application de paiement
