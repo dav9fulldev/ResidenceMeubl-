@@ -11,6 +11,7 @@
 | 7 | Les résidences de la plateforme ne paient pas de commission (revenu propre) | 20/11/2026 |
 | 8 | Remboursement : la commission est rendue au prorata du montant remboursé (BABI garde sa commission sur la part conservée) | 20/11/2026 |
 | 9 | Solde reçu **sur place** par l'entreprise : la commission est due et déduite du prochain reversement | 20/11/2026 |
+| 10 | Codes promo : la réduction est payée par **celui qui donne le code**. Code d'un partenaire : à sa charge, commission sur le prix réduit. Code de la plateforme : à la charge de BABI (compte `PROMOTIONS_BABI`), le partenaire reçoit le prix normal moins la commission | 01/12/2026 |
 
 ## Écarts avec la spécification initiale (19/11/2026)
 

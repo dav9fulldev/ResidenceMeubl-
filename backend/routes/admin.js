@@ -176,23 +176,24 @@ router.get('/plateforme/apercu', superAdmin, async (req, res) => {
 });
 
 /**
- * Codes promo du partenaire
+ * Codes promo du partenaire ; pour l'administrateur de la plateforme : codes de la plateforme
+ * (valables pour toutes les résidences, réduction à la charge de BABI RESIDENCE)
  * @route   GET    /api/admin/promos
  * @route   POST   /api/admin/promos          { code, type: 'pourcentage'|'montant', valeur, debut?, fin?, maxUtilisations?, nuitsMin?, residences? }
  * @route   PUT    /api/admin/promos/:id      mêmes champs (sauf le code), actif
  * @route   DELETE /api/admin/promos/:id
  */
 router.get('/promos', async (req, res) => {
-  try { res.json({ success: true, data: await PromoService.liste() }); } catch (error) { gererErreur(res, error, 'lors de la lecture des codes promo'); }
+  try { res.json({ success: true, data: await PromoService.liste({ plateforme: Boolean(req.admin.sa) }) }); } catch (error) { gererErreur(res, error, 'lors de la lecture des codes promo'); }
 });
 router.post('/promos', async (req, res) => {
-  try { res.status(201).json({ success: true, data: await PromoService.creer(req.body || {}) }); } catch (error) { gererErreur(res, error, 'lors de la création du code promo'); }
+  try { res.status(201).json({ success: true, data: await PromoService.creer(req.body || {}, { plateforme: Boolean(req.admin.sa) }) }); } catch (error) { gererErreur(res, error, 'lors de la création du code promo'); }
 });
 router.put('/promos/:id', async (req, res) => {
-  try { res.json({ success: true, data: await PromoService.modifier(req.params.id, req.body || {}) }); } catch (error) { gererErreur(res, error, 'lors de la modification du code promo'); }
+  try { res.json({ success: true, data: await PromoService.modifier(req.params.id, req.body || {}, { plateforme: Boolean(req.admin.sa) }) }); } catch (error) { gererErreur(res, error, 'lors de la modification du code promo'); }
 });
 router.delete('/promos/:id', async (req, res) => {
-  try { await PromoService.supprimer(req.params.id); res.json({ success: true }); } catch (error) { gererErreur(res, error, 'lors de la suppression du code promo'); }
+  try { await PromoService.supprimer(req.params.id, { plateforme: Boolean(req.admin.sa) }); res.json({ success: true }); } catch (error) { gererErreur(res, error, 'lors de la suppression du code promo'); }
 });
 
 /**

@@ -75,7 +75,7 @@ const AdminLayout = () => {
 
   // L'administrateur de la plateforme n'a pas de pages de gestion : il arrive sur la vue d'ensemble de la plateforme
   useEffect(() => {
-    const GESTION = ['/admin/dashboard', '/admin/reservations', '/admin/messages', '/admin/promos', '/admin/calendrier', '/admin/residences', '/admin/statistiques', '/admin/revenus', '/admin/equipe'];
+    const GESTION = ['/admin/dashboard', '/admin/reservations', '/admin/messages', '/admin/calendrier', '/admin/residences', '/admin/statistiques', '/admin/revenus', '/admin/equipe'];
     if (compte?.superAdmin && GESTION.includes(location.pathname)) navigate('/admin/plateforme', { replace: true });
     if (compte && !compte.superAdmin && ['/admin/plateforme', '/admin/entreprises', '/admin/utilisateurs', '/admin/boosters', '/admin/verifications', '/admin/finances'].includes(location.pathname)) navigate('/admin/dashboard', { replace: true });
   }, [compte, location.pathname, navigate]);
@@ -125,6 +125,7 @@ const AdminLayout = () => {
     { to: '/admin/boosters', icone: <FaRocket />, texte: 'Boosters', section: 'Plateforme', mobile: false },
     { to: '/admin/verifications', icone: <FaShieldAlt />, texte: 'Vérifications', court: 'Vérif.', badge: aVerifier, section: 'Plateforme' },
     { to: '/admin/finances', icone: <FaCoins />, texte: 'Finances', section: 'Plateforme' },
+    { to: '/admin/promos', icone: <FaTags />, texte: 'Codes promo', section: 'Plateforme', mobile: false },
     { to: '/admin/parametres', icone: <FaCog />, texte: 'Paramètres', section: 'Réglages' },
   ] : [
     { to: '/admin/dashboard', icone: <FaChartPie />, texte: 'Vue d\'ensemble', court: 'Aperçu', section: 'Gestion' },

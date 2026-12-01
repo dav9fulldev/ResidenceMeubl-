@@ -20,6 +20,7 @@ const db = require('../../db');
  *   REVENU_PLATEFORME   produit : séjours des résidences propres de BABI RESIDENCE
  *   TROP_PERCU_CLIENT   passif : paiements reçus en double, à rendre aux clients
  *   REVENU_VISIBILITE   produit : boosters de visibilité payés en ligne par les partenaires
+ *   PROMOTIONS_BABI     charge  : réductions des codes promo de la plateforme, versées aux partenaires à la place du voyageur
  * Ces soldes sont des montants COMPTABILISÉS : ils ne prouvent pas que l'argent est disponible
  * sur un compte (voir le rapprochement, services/finance/Rapprochement.js).
  */
@@ -31,6 +32,7 @@ const COMPTES = {
   REVENU_PLATEFORME: { libelle: 'Séjours des résidences BABI RESIDENCE', nature: 'produit' },
   TROP_PERCU_CLIENT: { libelle: 'Trop-perçus à rendre aux clients', nature: 'passif' },
   REVENU_VISIBILITE: { libelle: 'Boosters de visibilité payés par les partenaires', nature: 'produit' },
+  PROMOTIONS_BABI: { libelle: 'Codes promo offerts par BABI RESIDENCE', nature: 'charge' },
 };
 
 class ErreurLedger extends Error {
@@ -131,7 +133,7 @@ const Ledger = {
   },
 
   /**
-   * Solde d'un compte (débits − crédits pour un actif, crédits − débits pour un passif ou un produit),
+   * Solde d'un compte (débits − crédits pour un actif ou une charge, crédits − débits pour un passif ou un produit),
    * éventuellement par entreprise ou par prestataire.
    */
   async solde(compte, filtre = {}) {
@@ -141,7 +143,7 @@ const Ledger = {
     ]).toArray();
     const debit = r?.debit || 0;
     const credit = r?.credit || 0;
-    return COMPTES[compte].nature === 'actif' ? debit - credit : credit - debit;
+    return ['actif', 'charge'].includes(COMPTES[compte].nature) ? debit - credit : credit - debit;
   },
 
   /** Balance générale : total des débits et des crédits (doivent être égaux). */

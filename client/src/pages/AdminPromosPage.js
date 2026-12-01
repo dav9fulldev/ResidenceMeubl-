@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { FaPlus, FaTrash, FaCopy, FaCheck } from 'react-icons/fa';
 import { API_ENDPOINTS } from '../config/api';
 import { useResidences } from '../context/ResidencesContext';
+import { useCompte } from '../context/CompteContext';
 import './AdminFinances.css';
 import './AdminPromosPage.css';
 
@@ -18,9 +19,13 @@ const etat = (p) => {
   return ['Actif', 'vert'];
 };
 
-/** Partenaire : codes promo pour ses résidences (commission calculée sur le prix réduit). */
+/**
+ * Partenaire : codes promo pour ses résidences (réduction à sa charge, commission calculée sur le prix réduit).
+ * Administrateur de la plateforme : codes valables pour toutes les résidences, réduction à la charge de BABI RESIDENCE.
+ */
 const AdminPromosPage = () => {
   const { adminRequest, residences } = useResidences();
+  const plateforme = Boolean(useCompte().compte?.superAdmin);
   const [liste, setListe] = useState(null);
   const [f, setF] = useState(VIDE);
   const [ouvert, setOuvert] = useState(false);
@@ -41,7 +46,7 @@ const AdminPromosPage = () => {
   const creer = async (e) => {
     e.preventDefault();
     const ok = await agir(() => adminRequest(API_ENDPOINTS.admin.promos(), { method: 'POST', body: { ...f, valeur: Number(f.valeur), nuitsMin: Number(f.nuitsMin) || 1 } }),
-      `Code ${f.code.toUpperCase().replace(/\s+/g, '')} créé. Partagez-le avec vos clients : ils le saisissent au moment de réserver.`);
+      plateforme ? `Code ${f.code.toUpperCase().replace(/\s+/g, '')} créé : valable pour toutes les résidences, réduction payée par BABI RESIDENCE.` : `Code ${f.code.toUpperCase().replace(/\s+/g, '')} créé. Partagez-le avec vos clients : ils le saisissent au moment de réserver.`);
     if (ok) { setF(VIDE); setOuvert(false); }
   };
 
@@ -53,8 +58,10 @@ const AdminPromosPage = () => {
     <div className="finances-page">
       <header className="admin-page-header">
         <div>
-          <h1>Codes promo</h1>
-          <p>Offrez une réduction à vos clients : fêtes, entreprises partenaires, premier séjour… Le code se saisit au moment de réserver ; la commission est calculée sur le prix réduit.</p>
+          <h1>{plateforme ? 'Codes promo de la plateforme' : 'Codes promo'}</h1>
+          {plateforme
+            ? <p>Codes valables pour toutes les résidences des partenaires (campagnes, partenariats, premier séjour…). La réduction est payée par BABI RESIDENCE : chaque partenaire reçoit le prix normal moins la commission, la différence est comptée dans Finances.</p>
+            : <p>Offrez une réduction à vos clients : fêtes, entreprises partenaires, premier séjour… Le code se saisit au moment de réserver ; la réduction est à votre charge et la commission est calculée sur le prix réduit. Les codes de BABI RESIDENCE, eux, sont payés par la plateforme : vous recevez le prix normal.</p>}
         </div>
         {!ouvert && <button type="button" className="adm-btn principal" onClick={() => setOuvert(true)}><FaPlus /> Nouveau code</button>}
       </header>
@@ -79,12 +86,12 @@ const AdminPromosPage = () => {
             <label>Utilisations maximum<input type="number" min="1" placeholder="Illimité" value={f.maxUtilisations} onChange={(e) => setF(v => ({ ...v, maxUtilisations: e.target.value }))} /></label>
             <label>Séjour minimum (nuits)<input type="number" min="1" value={f.nuitsMin} onChange={(e) => setF(v => ({ ...v, nuitsMin: e.target.value }))} /></label>
           </div>
-          <fieldset className="promo-residences">
+          {!plateforme && <fieldset className="promo-residences">
             <legend>Résidences concernées <small>(aucune cochée = toutes)</small></legend>
             {residences.map(r => (
               <label key={r.id}><input type="checkbox" checked={f.residences.includes(r.id)} onChange={() => basculerResidence(r.id)} /> {r.name}</label>
             ))}
-          </fieldset>
+          </fieldset>}
           <p className="verif-aide">Les dates portent sur le jour où le client réserve. Une réservation envoyée compte une utilisation, même si elle est ensuite refusée ou annulée.</p>
           <div className="promo-actions">
             <button type="submit" className="adm-btn principal" disabled={enCours}>Créer le code</button>
@@ -107,7 +114,7 @@ const AdminPromosPage = () => {
                   <td>{p.type === 'pourcentage' ? `−${p.valeur} %` : `−${fcfa(p.valeur)}`}</td>
                   <td>
                     {[p.debut && `dès le ${jour(p.debut)}`, p.fin && `jusqu'au ${jour(p.fin)}`, p.nuitsMin > 1 && `${p.nuitsMin} nuits min.`].filter(Boolean).join(' · ') || 'Aucune'}
-                    <small>{p.residences.length ? p.residences.map(nomResidence).join(', ') : 'Toutes vos résidences'}</small>
+                    <small>{plateforme ? 'Toutes les résidences des partenaires' : p.residences.length ? p.residences.map(nomResidence).join(', ') : 'Toutes vos résidences'}</small>
                   </td>
                   <td>{p.utilisations}{p.maxUtilisations ? ` / ${p.maxUtilisations}` : ''}</td>
                   <td><span className={`promo-etat ${couleur}`}>{libelle}</span></td>
