@@ -39,6 +39,22 @@ const fournisseurDe = (p) => {
   return p?.methode === 'geniuspay' ? 'geniuspay' : 'pispi';
 };
 
+/**
+ * Code promo de la plateforme : BABI RESIDENCE paie la réduction à la place du voyageur.
+ * Part de la réduction qui revient au partenaire pour un paiement de `montant`, quand `avant` a déjà
+ * été payé (acompte avant le solde) : la réduction est répartie au prorata des paiements, et la somme
+ * des parts est exactement la réduction. 0 pour un code du partenaire ou une résidence de la plateforme.
+ */
+const subvention = (r, cond, montant, avant = 0) => {
+  const promo = r.tarification?.promo;
+  const total = Number(r.prixTotal) || 0;
+  if (cond.proprePlateforme || promo?.financePar !== 'plateforme' || !(promo.montant > 0) || total <= 0) return 0;
+  const part = (x) => Math.round((promo.montant * Math.min(total, Math.max(0, x))) / total);
+  return part(avant + montant) - part(avant);
+};
+// Déjà payé avant le solde : l'acompte
+const payeAvant = (r, objet) => (objet === 'solde' && r.acompte?.paye ? Number(r.acompte.montant) || 0 : 0);
+
 const Finance = {
   Ledger,
   Commission,
@@ -72,16 +88,16 @@ const Finance = {
   // ---------- Comptabilisation (appelée par les paiements, le solde sur place et les remboursements) ----------
 
   /** Met à jour la commission et la dette d'une réservation (dans la transaction en cours). */
-  async cumuler(r, cond, { brut = 0, commission = 0, du = 0, rembourse = 0 }, session) {
+  async cumuler(r, cond, { brut = 0, commission = 0, du = 0, rembourse = 0, promo = 0 }, session) {
     if (cond.proprePlateforme) return;
     const maintenant = new Date();
     await this.commissions.updateOne({ _id: r.id }, {
-      $inc: { brut, commission },
+      $inc: { brut, commission, promo },
       $set: { entrepriseId: r.entrepriseId, tauxPb: cond.tauxCommissionPb, regleId: cond.regleId || null, devise: 'XOF', majLe: maintenant },
       $setOnInsert: { creeLe: maintenant },
     }, { upsert: true, session });
     await this.dettes.updateOne({ _id: r.id }, {
-      $inc: { brut, commission, du, rembourse },
+      $inc: { brut, commission, du, rembourse, promo },
       $set: {
         entrepriseId: r.entrepriseId, residence: r.residenceInfo?.nom || null, client: `${r.client?.prenom || ''} ${r.client?.nom || ''}`.trim(),
         arrivee: r.dates?.arrivee, depart: r.dates?.depart, eligibleLe: eligibleLe(r.dates?.arrivee), majLe: maintenant,
@@ -107,17 +123,21 @@ const Finance = {
           ],
         }, s);
       }
-      const commission = Commission.calculer(montant, cond.tauxCommissionPb);
+      // Code promo de la plateforme : BABI ajoute sa part de la réduction ; la commission porte sur le prix normal
+      const promo = subvention(r, cond, montant, payeAvant(r, objet));
+      const brut = montant + promo;
+      const commission = Commission.calculer(brut, cond.tauxCommissionPb);
       const res = await Ledger.poster({
         cle: `PAIEMENT:${p.txId}`, type: 'PAIEMENT_CLIENT', libelle: `${objet === 'solde' ? 'Solde' : 'Acompte'} ${r.id}`,
-        reservationId: r.id, entrepriseId: r.entrepriseId, meta: { txId: p.txId, objet, fournisseur, tauxPb: cond.tauxCommissionPb },
+        reservationId: r.id, entrepriseId: r.entrepriseId, meta: { txId: p.txId, objet, fournisseur, tauxPb: cond.tauxCommissionPb, ...(promo ? { promoPlateforme: promo } : {}) },
         ecritures: [
           { compte: 'FONDS_PRESTATAIRE', sens: 'DEBIT', montant, fournisseur },
+          { compte: 'PROMOTIONS_BABI', sens: 'DEBIT', montant: promo },
           { compte: 'COMMISSION_BABI', sens: 'CREDIT', montant: commission },
-          { compte: 'DETTE_PROPRIETAIRE', sens: 'CREDIT', montant: montant - commission },
+          { compte: 'DETTE_PROPRIETAIRE', sens: 'CREDIT', montant: brut - commission },
         ],
       }, s);
-      if (res.cree) await this.cumuler(r, cond, { brut: montant, commission, du: montant - commission }, s);
+      if (res.cree) await this.cumuler(r, cond, { brut, commission, du: brut - commission, promo }, s);
       return res;
     };
     return session ? executer(session) : db.transaction(executer);
@@ -144,17 +164,22 @@ const Finance = {
   async soldeSurPlace(r, montant, session = null) {
     const cond = await Commission.conditionsDe(r);
     if (cond.proprePlateforme) return null;
-    const commission = Commission.calculer(montant, cond.tauxCommissionPb);
+    // Code promo de la plateforme : la part de la réduction sur ce solde est due par BABI au partenaire
+    const promo = subvention(r, cond, Number(montant) || 0, payeAvant(r, 'solde'));
+    const brut = (Number(montant) || 0) + promo;
+    const commission = Commission.calculer(brut, cond.tauxCommissionPb);
     const executer = async (s) => {
       const res = await Ledger.poster({
         cle: `SURPLACE:${r.id}`, type: 'COMMISSION_SUR_PLACE', libelle: `Commission sur le solde reçu sur place ${r.id}`,
-        reservationId: r.id, entrepriseId: r.entrepriseId, meta: { montantEncaisseParEntreprise: montant, tauxPb: cond.tauxCommissionPb },
+        reservationId: r.id, entrepriseId: r.entrepriseId, meta: { montantEncaisseParEntreprise: montant, tauxPb: cond.tauxCommissionPb, ...(promo ? { promoPlateforme: promo } : {}) },
         ecritures: [
           { compte: 'DETTE_PROPRIETAIRE', sens: 'DEBIT', montant: commission },
           { compte: 'COMMISSION_BABI', sens: 'CREDIT', montant: commission },
+          { compte: 'PROMOTIONS_BABI', sens: 'DEBIT', montant: promo },
+          { compte: 'DETTE_PROPRIETAIRE', sens: 'CREDIT', montant: promo },
         ],
       }, s);
-      if (res.cree) await this.cumuler(r, cond, { brut: montant, commission, du: -commission }, s);
+      if (res.cree) await this.cumuler(r, cond, { brut, commission, du: promo - commission, promo }, s);
       return res;
     };
     return session ? executer(session) : db.transaction(executer);
@@ -169,7 +194,9 @@ const Finance = {
     const R = Number(montant) || 0;
     if (R <= 0) return null;
     const cond = await Commission.conditionsDe(r);
-    const cR = Commission.calculer(R, cond.tauxCommissionPb);
+    // Code promo de la plateforme : la part de la réduction liée au montant remboursé est reprise au partenaire
+    const pR = subvention(r, cond, R, payeAvant(r, objet));
+    const cR = Commission.calculer(R + pR, cond.tauxCommissionPb);
     const cle = `REMBOURSEMENT:${objet}:${r.id}`;
     const source = fournisseur || (objet === 'solde' ? fournisseurDe(r.solde) : fournisseurDe(r.acompte));
     const executer = async (s) => {
@@ -184,22 +211,26 @@ const Finance = {
       if (!enLigne) {
         const res = await Ledger.poster({
           cle, type: 'ANNULATION_COMMISSION', libelle: `Commission rendue : solde ${r.id} remboursé par l'entreprise`, reservationId: r.id, entrepriseId: r.entrepriseId,
-          meta: { objet, montantRembourseParEntreprise: R },
-          ecritures: [{ compte: 'COMMISSION_BABI', sens: 'DEBIT', montant: cR }, { compte: 'DETTE_PROPRIETAIRE', sens: 'CREDIT', montant: cR }],
+          meta: { objet, montantRembourseParEntreprise: R, ...(pR ? { promoPlateforme: pR } : {}) },
+          ecritures: [
+            { compte: 'COMMISSION_BABI', sens: 'DEBIT', montant: cR }, { compte: 'DETTE_PROPRIETAIRE', sens: 'CREDIT', montant: cR },
+            { compte: 'DETTE_PROPRIETAIRE', sens: 'DEBIT', montant: pR }, { compte: 'PROMOTIONS_BABI', sens: 'CREDIT', montant: pR },
+          ],
         }, s);
-        if (res.cree) await this.cumuler(r, cond, { brut: -R, commission: -cR, du: cR, rembourse: R }, s);
+        if (res.cree) await this.cumuler(r, cond, { brut: -(R + pR), commission: -cR, du: cR - pR, rembourse: R, promo: -pR }, s);
         return res;
       }
       const res = await Ledger.poster({
         cle, type: 'REMBOURSEMENT_CLIENT', libelle: `Remboursement ${objet} ${r.id}`, reservationId: r.id, entrepriseId: r.entrepriseId,
-        meta: { objet, fournisseur: source, tauxPb: cond.tauxCommissionPb },
+        meta: { objet, fournisseur: source, tauxPb: cond.tauxCommissionPb, ...(pR ? { promoPlateforme: pR } : {}) },
         ecritures: [
           { compte: 'COMMISSION_BABI', sens: 'DEBIT', montant: cR },
-          { compte: 'DETTE_PROPRIETAIRE', sens: 'DEBIT', montant: R - cR },
+          { compte: 'DETTE_PROPRIETAIRE', sens: 'DEBIT', montant: R + pR - cR },
           { compte: 'FONDS_PRESTATAIRE', sens: 'CREDIT', montant: R, fournisseur: source },
+          { compte: 'PROMOTIONS_BABI', sens: 'CREDIT', montant: pR },
         ],
       }, s);
-      if (res.cree) await this.cumuler(r, cond, { commission: -cR, du: -(R - cR), rembourse: R }, s);
+      if (res.cree) await this.cumuler(r, cond, { commission: -cR, du: -(R + pR - cR), rembourse: R, promo: -pR }, s);
       return res;
     };
     return session ? executer(session) : db.transaction(executer);
@@ -506,14 +537,14 @@ const Finance = {
     if (du) periode.$gte = new Date(du);
     if (au) periode.$lte = new Date(`${au}T23:59:59.999Z`);
     const filtreDate = Object.keys(periode).length ? { creeLe: periode } : {};
-    const sommeType = async (type) => (await Ledger.transactions.aggregate([{ $match: { type, ...filtreDate } }, { $group: { _id: null, total: { $sum: '$montant' }, nombre: { $sum: 1 } } }]).toArray())[0] || { total: 0, nombre: 0 };
+    const sommeType = async (type) => (await Ledger.transactions.aggregate([{ $match: { type, ...filtreDate } }, { $group: { _id: null, total: { $sum: { $subtract: ['$montant', { $ifNull: ['$meta.promoPlateforme', 0] }] } }, nombre: { $sum: 1 } } }]).toArray())[0] || { total: 0, nombre: 0 }; // sans la part des codes promo de la plateforme
     const sommeCompte = async (compte) => {
       const [r] = await Ledger.ecritures.aggregate([{ $match: { compte, ...filtreDate } }, { $group: { _id: null, d: { $sum: { $cond: [{ $eq: ['$sens', 'DEBIT'] }, '$montant', 0] } }, c: { $sum: { $cond: [{ $eq: ['$sens', 'CREDIT'] }, '$montant', 0] } } } }]).toArray();
       return (r?.c || 0) - (r?.d || 0);
     };
-    const [paiements, remboursements, reverses, commissions, revenuPlateforme, echecs, enAttente, fonds, balance, dettes, dernierRappro, doublons] = await Promise.all([
+    const [paiements, remboursements, reverses, commissions, revenuPlateforme, promotions, echecs, enAttente, fonds, balance, dettes, dernierRappro, doublons] = await Promise.all([
       sommeType('PAIEMENT_CLIENT'), sommeType('REMBOURSEMENT_CLIENT'), sommeType('REVERSEMENT_PROPRIETAIRE'),
-      sommeCompte('COMMISSION_BABI'), sommeCompte('REVENU_PLATEFORME'),
+      sommeCompte('COMMISSION_BABI'), sommeCompte('REVENU_PLATEFORME'), sommeCompte('PROMOTIONS_BABI'),
       this.reservations.aggregate([{ $unwind: '$paiements' }, { $match: { 'paiements.statut': { $in: ['refuse', 'expire'] }, ...(Object.keys(periode).length ? { 'paiements.creeLe': periode } : {}) } }, { $count: 'n' }]).toArray(),
       this.reversements.aggregate([{ $match: { statut: { $in: ['EN_ATTENTE_APPROBATION', 'APPROUVE'] } } }, { $group: { _id: null, total: { $sum: '$montant' }, nombre: { $sum: 1 } } }]).toArray(),
       Ledger.ecritures.aggregate([{ $match: { compte: 'FONDS_PRESTATAIRE' } }, { $group: { _id: '$fournisseur', d: { $sum: { $cond: [{ $eq: ['$sens', 'DEBIT'] }, '$montant', 0] } }, c: { $sum: { $cond: [{ $eq: ['$sens', 'CREDIT'] }, '$montant', 0] } } } }]).toArray(),
@@ -527,6 +558,7 @@ const Finance = {
       periode: { du: du || null, au: au || null },
       encaisse: paiements.total, paiementsReussis: paiements.nombre, paiementsEchoues: echecs[0]?.n || 0,
       commissions, revenuPlateforme,
+      promotionsPlateforme: -promotions, // charge : solde débiteur, affiché en positif
       detteProprietaires: dettes.reduce((s, d) => s + d.reste, 0),
       versable,
       enAttenteDeDelai: dettes.filter(d => d.statut === 'EN_ATTENTE').reduce((s, d) => s + d.reste, 0),

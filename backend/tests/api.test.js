@@ -3517,7 +3517,9 @@ test('carte : positions approximatives (GPS vérifié décalé, sinon centre du 
 });
 
 test('codes promo : créés par le partenaire, appliqués au devis et à la réservation, limites et période respectées', async () => {
-  const headersAdmin = await connexionAdmin();
+  // Partenaire (l'administrateur de la plateforme gère, lui, les codes de la plateforme)
+  const AuthService = require('../services/AuthService');
+  const headersAdmin = { Authorization: `Bearer ${AuthService.creerJeton('gestion@test', { entrepriseId: 'babi', superAdmin: false })}` };
   const modele = await db.collection('residences').findOne({ id: 2 }, { projection: { _id: 0 } });
   await db.collection('residences').insertOne({ ...modele, id: 9105, reference: 'PROMO-1', prix: 50000, entrepriseId: 'babi', statutVerification: 'verifiee', actif: true, tarifs: { reductionSemaine: 10, reductionMois: 0, saisons: [] }, disponibilite: { ...modele.disponibilite, statut: 'disponible', sejourMin: 1, sejourMax: 60 } });
 
@@ -3568,6 +3570,82 @@ test('codes promo : créés par le partenaire, appliqués au devis et à la rés
   await db.collection('reservations').deleteMany({ residenceId: 9105 });
   await db.collection('residences').deleteOne({ id: 9105 });
   await db.collection('codes_promo').deleteMany({});
+});
+
+test('codes promo de la plateforme : réduction payée par BABI, le partenaire reçoit le prix normal moins la commission', async (t) => {
+  const Finance = require('../services/finance');
+  const Rapprochement = require('../services/finance/Rapprochement');
+  const headersAdmin = await connexionAdmin();
+  const email = 'promo@plateforme-test.ci';
+  const ins = await api('/api/entreprises/inscription', { method: 'POST', body: { entreprise: 'Promo Plateforme', prenom: 'Awa', nom: 'Promo', email, telephone: '+225 07 00 00 00 57', motDePasse: randomBytes(9).toString('hex') } });
+  assert.equal(ins.status, 201, JSON.stringify(ins.body));
+  const hPartenaire = await verifierEmailPartenaire(email);
+  const ent = ins.body.data.entreprise.id;
+  await api(`/api/admin/plateforme/entreprises/${ent}/statut`, { method: 'PUT', headers: headersAdmin, body: { statut: 'validee' } });
+  const modele = await db.collection('residences').findOne({ id: 2 }, { projection: { _id: 0 } });
+  await db.collection('residences').insertOne({ ...modele, id: 9107, reference: 'PROMO-PF', prix: 50000, entrepriseId: ent, statutVerification: 'verifiee', actif: true, tarifs: { reductionSemaine: 0, reductionMois: 0, saisons: [] }, disponibilite: { ...modele.disponibilite, statut: 'disponible', sejourMin: 1, sejourMax: 60 } });
+  t.after(async () => {
+    const ids = (await db.collection('reservations').find({ residenceId: 9107 }).toArray()).map(r => r.id);
+    await Promise.all([
+      db.collection('utilisateurs').deleteMany({ entrepriseId: ent }), db.collection('entreprises').deleteOne({ _id: ent }),
+      db.collection('residences').deleteOne({ id: 9107 }), db.collection('reservations').deleteMany({ residenceId: 9107 }),
+      db.collection('codes_promo').deleteMany({}), db.collection('owner_payables').deleteMany({ entrepriseId: ent }), db.collection('commissions').deleteMany({ entrepriseId: ent }),
+      db.collection('ledger_transactions').deleteMany({ reservationId: { $in: ids } }), db.collection('ledger_entries').deleteMany({ reservationId: { $in: ids } }),
+    ]);
+  });
+
+  // Code de la plateforme : créé par l'administrateur, invisible pour le partenaire, nom réservé
+  const cree = await api('/api/admin/promos', { method: 'POST', headers: headersAdmin, body: { code: 'BABI10', type: 'pourcentage', valeur: 10, residences: [9107] } });
+  assert.equal(cree.status, 201, JSON.stringify(cree.body));
+  assert.equal(cree.body.data.plateforme, true);
+  assert.deepEqual(cree.body.data.residences, [], 'valable pour toutes les résidences');
+  assert.deepEqual((await api('/api/admin/promos', { headers: hPartenaire })).body.data, []);
+  assert.equal((await api('/api/admin/promos', { method: 'POST', headers: hPartenaire, body: { code: 'BABI10', type: 'pourcentage', valeur: 5 } })).status, 409);
+  assert.equal((await api('/api/admin/promos', { method: 'POST', headers: hPartenaire, body: { code: 'AWA5', type: 'pourcentage', valeur: 5 } })).status, 201);
+  assert.equal((await api('/api/admin/promos', { method: 'POST', headers: headersAdmin, body: { code: 'AWA5', type: 'pourcentage', valeur: 5 } })).status, 409);
+
+  // 4 nuits à 50 000 = 200 000, −10 % = 180 000 payés par le voyageur
+  const a = jourDansNJours(640);
+  const d = jourDansNJours(644);
+  const devis = (await api(`/api/residences/9107/devis?arrivee=${a}&depart=${d}&code=babi10`)).body.data;
+  assert.equal(devis.promo.financePar, 'plateforme');
+  assert.equal(devis.total, 180000);
+  const resa = await api('/api/reservations', { method: 'POST', body: nouvelleReservation({ residenceId: 9107, email: 'voyageur@plateforme-test.ci', dateArrivee: a, dateDepart: d, nombrePersonnes: 1, codePromo: 'BABI10' }) });
+  assert.equal(resa.status, 201, JSON.stringify(resa.body));
+  assert.equal(resa.body.data.prixTotal, 180000);
+
+  // Acompte de 54 000 en ligne : BABI ajoute 6 000 (30 % de la réduction), commission sur 60 000
+  const id = resa.body.data.id;
+  await db.collection('reservations').updateOne({ id }, { $set: { acompte: { paye: true, montant: 54000, txId: 'T-PROMO-PF-1' }, paiements: [{ txId: 'T-PROMO-PF-1', montant: 54000, statut: 'paye', methode: 'pispi', objet: 'acompte', payeLe: new Date() }] } });
+  let doc = await db.collection('reservations').findOne({ id });
+  const taux = doc.conditionsFinancieres.tauxCommissionPb;
+  const c1 = Finance.Commission.calculer(60000, taux);
+  await Finance.paiementConfirme(doc, { txId: 'T-PROMO-PF-1', montant: 54000, objet: 'acompte', methode: 'pispi' });
+  let dette = await db.collection('owner_payables').findOne({ _id: id });
+  assert.equal(dette.du, 60000 - c1);
+  assert.equal(dette.promo, 6000);
+
+  // Solde de 126 000 reçu sur place : BABI doit au partenaire le reste de la réduction (14 000), moins la commission
+  const c2 = Finance.Commission.calculer(140000, taux);
+  await Finance.soldeSurPlace(doc, 126000);
+  dette = await db.collection('owner_payables').findOne({ _id: id });
+  assert.equal(126000 + dette.du, 200000 - c1 - c2, 'le partenaire touche le prix normal moins la commission');
+  assert.equal(dette.promo, 20000);
+  assert.equal(dette.commission, c1 + c2);
+  assert.equal(await Finance.Ledger.solde('PROMOTIONS_BABI', { reservationId: id }), 20000);
+  assert.equal((await Finance.Ledger.balance()).equilibree, true);
+  const rappro = await Rapprochement.lancer();
+  assert.ok(!rappro.anomalies.some(x => x.reservationId === id), JSON.stringify(rappro.anomalies.filter(x => x.reservationId === id)));
+  assert.equal((await Finance.apercu()).promotionsPlateforme >= 20000, true);
+
+  // Acompte remboursé en ligne : la part de BABI est reprise au partenaire
+  doc = await db.collection('reservations').findOne({ id });
+  await Finance.remboursementEffectue(doc, 'acompte', 54000);
+  dette = await db.collection('owner_payables').findOne({ _id: id });
+  assert.equal(dette.promo, 14000);
+  assert.equal(dette.du, 14000 - c2);
+  assert.equal(await Finance.Ledger.solde('PROMOTIONS_BABI', { reservationId: id }), 14000);
+  assert.equal((await Finance.Ledger.balance()).equilibree, true);
 });
 
 test('what3words : position de vérification par trois mots (Côte d\'Ivoire uniquement), mots ajoutés aux coordonnées, livret', async (t) => {

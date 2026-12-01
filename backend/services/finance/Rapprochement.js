@@ -48,8 +48,10 @@ const Rapprochement = {
       totaux[fournisseur].interne += Number(p.montant) || 0;
       totaux[fournisseur].nombre += 1;
       if (!t) { anomalies.push({ type: 'PAIEMENT_NON_COMPTABILISE', reservationId: p.reservationId, txId: p.txId, montant: p.montant }); continue; }
-      totaux[fournisseur].registre += t.montant;
-      if (t.montant !== Number(p.montant)) anomalies.push({ type: 'ECART_MONTANT', reservationId: p.reservationId, txId: p.txId, montant: p.montant, registre: t.montant });
+      // Montant reçu du client (sans la part d'un code promo de la plateforme, ajoutée par BABI)
+      const recu = t.montant - (Number(t.meta?.promoPlateforme) || 0);
+      totaux[fournisseur].registre += recu;
+      if (recu !== Number(p.montant)) anomalies.push({ type: 'ECART_MONTANT', reservationId: p.reservationId, txId: p.txId, montant: p.montant, registre: recu });
     }
 
     // 2. Écritures de paiement sans paiement payé correspondant

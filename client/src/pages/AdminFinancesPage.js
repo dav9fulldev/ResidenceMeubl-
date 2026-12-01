@@ -79,7 +79,7 @@ const AdminFinancesPage = () => {
         <>
           <div className="fin-kpis">
             <Kpi titre="Encaissé auprès des clients" valeur={a.encaisse} note={`${a.paiementsReussis} paiement(s) réussi(s) · ${a.paiementsEchoues} échoué(s) ou expiré(s)`} />
-            <Kpi titre="Commissions BABI" valeur={a.commissions} classe="or" note={`Séjours des résidences BABI : ${fcfa(a.revenuPlateforme)}`} />
+            <Kpi titre="Commissions BABI" valeur={a.commissions} classe="or" note={`Séjours des résidences BABI : ${fcfa(a.revenuPlateforme)}${a.promotionsPlateforme ? ` · codes promo offerts : −${fcfa(a.promotionsPlateforme)}` : ''}`} />
             <Kpi titre="Versable maintenant" valeur={a.versable} classe="vert" note={`${fcfa(a.enAttenteDeDelai)} avant l'arrivée + 24 h · ${fcfa(a.bloque)} bloqués`} />
             <Kpi titre="Reversements à traiter" valeur={a.reversementsEnAttente.total} note={`${a.reversementsEnAttente.nombre} en attente · ${fcfa(a.reverse)} déjà reversés`} />
             <Kpi titre="Remboursé aux clients" valeur={a.rembourse} note={a.tropPercu > 0 ? `${fcfa(a.tropPercu)} reçus en double, à rendre` : 'Aucun paiement en double'} />

@@ -120,6 +120,7 @@ Les statuts « Réservé » / « Occupé » des résidences se calculent automat
 - Espace partenaire → **Codes promo** : réduction en % ou en FCFA, période de validité (jour de la réservation), nombre d'utilisations, séjour minimum, résidences concernées ; désactivation, suppression.
 - Le voyageur saisit le code dans le récapitulatif de la réservation ; le devis (`/devis?code=`) et la réservation appliquent la réduction après celle des longs séjours. Elle est retirée du prix total : acompte, solde, commission et facture en tiennent compte (la commission est calculée sur le prix réduit).
 - Une réservation envoyée compte une utilisation (même refusée ou annulée ensuite). Collection `codes_promo`, `backend/services/PromoService.js`.
+- **La réduction est payée par celui qui donne le code.** Administration de la plateforme → **Codes promo** : codes de BABI RESIDENCE, valables pour toutes les résidences. Le voyageur paie le prix réduit, mais le partenaire reçoit le prix normal moins la commission (calculée sur le prix normal) : BABI ajoute la réduction à sa place, au prorata de chaque paiement (compte `PROMOTIONS_BABI` du registre, total dans Finances). Un même code ne peut pas être à la fois celui de la plateforme et celui d'un partenaire.
 
 ### Version anglaise du site
 - Bouton **FR / EN** dans l'en-tête ; le choix est gardé sur l'appareil, et la langue du navigateur décide à la première visite. Tout le parcours du voyageur est traduit (accueil, recherche, fiche, réservation, paiement, « Mes réservations », messages, facture).
