@@ -12,6 +12,10 @@ updates:
     groups:
       correctifs-backend:
         update-types: [minor, patch]
+      # eslint et @eslint/js vont ensemble (une PR séparée échoue)
+      eslint-backend:
+        patterns: ["eslint", "@eslint/*"]
+        update-types: [major]
     ignore:
       # Express 5 : migration à planifier (routes, gestion d'erreurs) — fait échouer les tests
       - dependency-name: express
@@ -31,6 +35,11 @@ updates:
     ignore:
       # Babel 8 : migration à planifier avec webpack / babel-loader — casse la compilation
       - dependency-name: "@babel/*"
+        update-types: ["version-update:semver-major"]
+      # ESLint 10 : attendre qu'eslint-plugin-react le prenne en charge (il s'arrête à ESLint 9)
+      - dependency-name: eslint
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "@eslint/js"
         update-types: ["version-update:semver-major"]
 
   - package-ecosystem: github-actions

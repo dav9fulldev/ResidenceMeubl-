@@ -132,7 +132,7 @@ class PiSpiClient {
     if (reponse.status === 404) return null;
 
     const texte = await reponse.text();
-    let donnees = null;
+    let donnees;
     try { donnees = texte ? JSON.parse(texte) : null; } catch { donnees = { detail: texte.slice(0, 200) }; }
     if (!reponse.ok) {
       // Erreurs au format RFC 7807
