@@ -251,12 +251,15 @@ kubectl -n babi-residence get deploy,rs,pods -l app=residence-web
 kubectl -n babi-residence get rs -l app=residence-web -o wide
 ```
 
-Le nom de chaque pod commence par celui de son ReplicaSet. Le suffixe (`5d66b99649`) est le `pod-template-hash`, l'empreinte du modèle de pod : même modèle, même empreinte. Retenez le nom du ReplicaSet actif (celui dont `DESIRED` n'est pas 0) pour la suite :
+Le nom de chaque pod commence par celui de son ReplicaSet. Le suffixe (`5d66b99649`) est le `pod-template-hash`, l'empreinte du modèle de pod : même modèle, même empreinte. Gardez le nom du ReplicaSet actif (celui dont `DESIRED` n'est pas 0) dans une variable pour la suite :
 
 ```bash
-RS=residence-web-5d66b99649
+RS=$(kubectl -n babi-residence get rs -l app=residence-web -o jsonpath='{.items[?(@.spec.replicas>0)].metadata.name}')
+echo $RS
 kubectl -n babi-residence describe rs $RS
 ```
+
+> Une variable comme `RS` ou `POD` n'existe que dans le terminal où on l'a créée. Dans un autre terminal, `$RS` est vide et kubectl répond `resource(s) were provided, but no name was specified` : recréez-la d'abord.
 
 Ligne `Controlled By: Deployment/residence-web` : le propriétaire. Section Events : chaque pod créé.
 
