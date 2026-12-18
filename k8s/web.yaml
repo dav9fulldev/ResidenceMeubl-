@@ -6,6 +6,9 @@ metadata:
   labels: { app: residence-web }
 spec:
   replicas: 2
+  strategy:
+    type: RollingUpdate
+    rollingUpdate: { maxSurge: 1, maxUnavailable: 0 }
   selector:
     matchLabels: { app: residence-web }
   template:

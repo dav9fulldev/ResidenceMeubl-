@@ -1,0 +1,19 @@
+# Leçon 1 : le site sur http://babi.localhost (contrôleur Ingress Traefik requis, voir k8s/README.md)
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: residence
+  namespace: residence
+spec:
+  ingressClassName: traefik
+  rules:
+    - host: babi.localhost
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: residence-web
+                port:
+                  number: 80

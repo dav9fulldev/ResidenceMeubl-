@@ -1,0 +1,24 @@
+# Leçon 3 : de 1 à 4 pods d'API selon la charge (metrics-server requis, voir k8s/README.md).
+# Cible : 50 % du CPU demandé par pod (requests.cpu = 100m dans api.yaml).
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata:
+  name: residence-api
+  namespace: residence
+spec:
+  scaleTargetRef:
+    apiVersion: apps/v1
+    kind: Deployment
+    name: residence-api
+  minReplicas: 1
+  maxReplicas: 4
+  metrics:
+    - type: Resource
+      resource:
+        name: cpu
+        target:
+          type: Utilization
+          averageUtilization: 50
+  behavior:
+    scaleDown:
+      stabilizationWindowSeconds: 60 # redescend 1 min après la fin de la charge (5 min par défaut)

@@ -10,7 +10,7 @@ data:
   # directConnection : le replica set local s'annonce sous « localhost »
   MONGODB_URI: mongodb://mongo:27017/?directConnection=true
   MONGODB_DB: babi-local
-  FRONTEND_URL: http://localhost:30080
+  FRONTEND_URL: http://localhost:30080,http://babi.localhost
   TRUST_PROXY: "1"
   # Démonstration : aucun appel réel à PI-SPI ni à GeniusPay
   PAIEMENT_MODE: simulation
@@ -22,6 +22,10 @@ metadata:
   labels: { app: residence-api }
 spec:
   replicas: 1
+  # Mise à jour sans coupure : un nouveau pod démarre et devient prêt avant l'arrêt de l'ancien
+  strategy:
+    type: RollingUpdate
+    rollingUpdate: { maxSurge: 1, maxUnavailable: 0 }
   selector:
     matchLabels: { app: residence-api }
   template:
