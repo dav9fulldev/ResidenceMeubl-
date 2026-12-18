@@ -24,8 +24,8 @@ Docker Desktop partage ses images avec Kubernetes : pas de registre à utiliser 
 ## 2. Secret (une seule fois)
 
 ```bash
-kubectl create namespace residence
-kubectl -n residence create secret generic residence-secrets \
+kubectl create namespace babi-residence
+kubectl -n babi-residence create secret generic residence-secrets \
   --from-literal=ADMIN_USERNAME=admin \
   --from-literal=ADMIN_PASSWORD="$(openssl rand -hex 12)" \
   --from-literal=ADMIN_TOKEN_SECRET="$(openssl rand -hex 32)"
@@ -34,14 +34,14 @@ kubectl -n residence create secret generic residence-secrets \
 Lire le mot de passe administrateur :
 
 ```bash
-kubectl -n residence get secret residence-secrets -o jsonpath='{.data.ADMIN_PASSWORD}' | base64 -d; echo
+kubectl -n babi-residence get secret residence-secrets -o jsonpath='{.data.ADMIN_PASSWORD}' | base64 -d; echo
 ```
 
 ## 3. Déployer
 
 ```bash
 kubectl apply -k k8s
-kubectl -n residence get pods -w      # attendre 1/1 Running partout (Ctrl+C)
+kubectl -n babi-residence get pods -w      # attendre 1/1 Running partout (Ctrl+C)
 ```
 
 Site : http://localhost:30080 · administration : http://localhost:30080/admin
@@ -49,12 +49,12 @@ Site : http://localhost:30080 · administration : http://localhost:30080/admin
 ## Commandes utiles
 
 ```bash
-kubectl -n residence get all
-kubectl -n residence logs deploy/residence-api -f     # journaux de l'API
-kubectl -n residence scale deploy/residence-web --replicas=3
+kubectl -n babi-residence get all
+kubectl -n babi-residence logs deploy/residence-api -f     # journaux de l'API
+kubectl -n babi-residence scale deploy/residence-web --replicas=3
 # Après une modification du code : reconstruire l'image puis
-kubectl -n residence rollout restart deploy/residence-api
-kubectl -n residence rollout status deploy/residence-api
+kubectl -n babi-residence rollout restart deploy/residence-api
+kubectl -n babi-residence rollout status deploy/residence-api
 ```
 
 ## Apprendre : Ingress, mise à jour sans coupure, autoscaler
@@ -97,8 +97,8 @@ Lisez d'abord [extras/ingress.yaml](extras/ingress.yaml) : hôte `babi.localhost
 ```bash
 kubectl apply -k k8s                       # FRONTEND_URL accepte maintenant babi.localhost
 kubectl apply -f k8s/extras/ingress.yaml
-kubectl -n residence get ingress
-kubectl -n residence describe ingress residence
+kubectl -n babi-residence get ingress
+kubectl -n babi-residence describe ingress residence
 ```
 
 Ouvrez **http://babi.localhost** (tout nom en `.localhost` désigne votre Mac, rien à configurer).
@@ -122,7 +122,7 @@ strategy:
 
 ```bash
 # Terminal A : les pods
-kubectl -n residence get pods -l app=residence-web -w
+kubectl -n babi-residence get pods -l app=residence-web -w
 
 # Terminal B : le site interrogé 5 fois par seconde (une coupure afficherait 000 ou 502)
 while true; do curl -s -o /dev/null -w "%{http_code} " http://babi.localhost/; sleep 0.2; done
@@ -136,8 +136,8 @@ Un changement visible, par exemple le titre de l'onglet dans `client/public/inde
 
 ```bash
 docker build -t residence-web:v2 client
-kubectl -n residence set image deploy/residence-web web=residence-web:v2
-kubectl -n residence rollout status deploy/residence-web
+kubectl -n babi-residence set image deploy/residence-web web=residence-web:v2
+kubectl -n babi-residence rollout status deploy/residence-web
 ```
 
 Terminal A : les nouveaux pods apparaissent, les anciens disparaissent un par un. Terminal B : que des `200`. Rechargez la page : le nouveau titre.
@@ -145,8 +145,8 @@ Terminal A : les nouveaux pods apparaissent, les anciens disparaissent un par un
 #### 4. Historique et retour en arrière
 
 ```bash
-kubectl -n residence rollout history deploy/residence-web
-kubectl -n residence rollout undo deploy/residence-web     # retour à la version précédente, sans coupure aussi
+kubectl -n babi-residence rollout history deploy/residence-web
+kubectl -n babi-residence rollout undo deploy/residence-web     # retour à la version précédente, sans coupure aussi
 ```
 
 > Une étiquette différente à chaque version (`v2`, `v3`…) rend chaque déploiement traçable. Avec toujours `:local`, il faut `kubectl rollout restart`, et l'historique ne dit plus quelle version tourne.
@@ -170,31 +170,31 @@ kubectl -n kube-system patch deployment metrics-server --type=json \
   -p '[{"op":"add","path":"/spec/template/spec/containers/0/args/-","value":"--kubelet-insecure-tls"}]'
 kubectl -n kube-system rollout status deploy/metrics-server
 kubectl top nodes        # au bout d'environ une minute
-kubectl -n residence top pods
+kubectl -n babi-residence top pods
 ```
 
 #### 2. Créer l'autoscaler
 
 ```bash
 kubectl apply -f k8s/extras/hpa.yaml
-kubectl -n residence get hpa      # TARGETS : cpu: 2%/50% (par exemple)
+kubectl -n babi-residence get hpa      # TARGETS : cpu: 2%/50% (par exemple)
 ```
 
 #### 3. Charger l'API
 
 ```bash
 # Terminal A : l'autoscaler et les pods
-kubectl -n residence get hpa,pods -l app=residence-api -w
+kubectl -n babi-residence get hpa,pods -l app=residence-api -w
 
 # Terminal B : 4 boucles de requêtes depuis l'intérieur du cluster
-kubectl -n residence run charge --rm -it --image=busybox --restart=Never -- \
+kubectl -n babi-residence run charge --rm -it --image=busybox --restart=Never -- \
   sh -c 'for i in 1 2 3 4; do (while true; do wget -q -O /dev/null http://residence-api:5001/health; done) & done; wait'
 ```
 
 En une à deux minutes : le CPU dépasse 50 %, `REPLICAS` passe à 2, 3, 4. Arrêtez la charge (Ctrl+C dans le terminal B) : une minute plus tard, retour à 1 pod.
 
 ```bash
-kubectl -n residence describe hpa residence-api    # section Events : chaque décision expliquée
+kubectl -n babi-residence describe hpa residence-api    # section Events : chaque décision expliquée
 ```
 
 #### À retenir
@@ -207,7 +207,7 @@ kubectl -n residence describe hpa residence-api    # section Events : chaque dé
 ## Tout supprimer
 
 ```bash
-kubectl delete namespace residence    # supprime aussi la base locale
+kubectl delete namespace babi-residence    # supprime aussi la base locale
 # Si vous avez suivi les leçons :
 helm uninstall traefik -n traefik && kubectl delete namespace traefik
 kubectl delete -f https://github.com/kubernetes-sigs/metrics-server/releases/latest/download/components.yaml
