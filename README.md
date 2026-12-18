@@ -308,7 +308,7 @@ Aucune résidence, photo, note ou coordonnée n'est écrite dans le code : les r
 
 ## Lancer le projet en local
 
-Prérequis : **Node.js 20.19 ou plus récent**, un cluster MongoDB Atlas (gratuit) et votre IP autorisée dans *Atlas → Network Access*.
+Prérequis : **Node.js 24 (version 24.24.0 ou plus récente, correctifs de sécurité de décembre 2026)**, un cluster MongoDB Atlas (gratuit) et votre IP autorisée dans *Atlas → Network Access*.
 
 **1. API** (terminal 1)
 ```bash
