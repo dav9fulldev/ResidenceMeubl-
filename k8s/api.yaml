@@ -49,6 +49,11 @@ spec:
             httpGet: { path: /health, port: 5001 }
             initialDelaySeconds: 30
             periodSeconds: 20
+          lifecycle:
+            # Avant l'arrêt, laisser le Service et Traefik retirer ce pod : sinon une requête
+            # peut encore arriver sur un pod qui s'éteint (erreur 504 pendant une mise à jour)
+            preStop:
+              exec: { command: ["sleep", "5"] }
           resources:
             requests: { cpu: 100m, memory: 192Mi }
             limits: { memory: 768Mi }
