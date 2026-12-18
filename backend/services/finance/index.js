@@ -20,6 +20,8 @@ const HEURE_ARRIVEE_UTC = 14;             // heure d'arrivée prévue (Abidjan =
 const DELAI_ELIGIBILITE_MS = 24 * 3600 * 1000; // versable 24 h après l'arrivée
 const STATUTS_REVERSEMENT = ['EN_ATTENTE_APPROBATION', 'APPROUVE', 'EXECUTE', 'CONFIRME', 'REJETE', 'ANNULE', 'ECHEC'];
 const SOURCES = ['geniuspay', 'pispi', 'autre'];
+// Étapes d'un envoi PI-SPI pendant lesquelles les actions manuelles sont bloquées
+const PISPI_ACTIFS = ['PREPARATION', 'INITIE', 'ENVOI', 'ENVOYE', 'IRREVOCABLE'];
 const TYPES_BENEFICIAIRE = {
   mobile_money: { libelle: 'Mobile Money', format: /^\+?[0-9 ]{8,20}$/, aide: 'numéro de téléphone' },
   virement: { libelle: 'Virement bancaire', format: /^[A-Z0-9 ]{10,40}$/i, aide: 'RIB ou IBAN' },
@@ -70,6 +72,7 @@ const Finance = {
   get audit() { return db.collection('financial_audit_logs'); },
   get webhooks() { return db.collection('payment_webhooks'); },
   get reservations() { return db.collection('reservations'); },
+  get PiSpiVersements() { return require('./PiSpiVersements'); },
 
   async initialiser() {
     await Promise.all([
@@ -78,6 +81,9 @@ const Finance = {
       this.dettes.createIndex({ entrepriseId: 1, eligibleLe: 1 }),
       this.reversements.createIndex({ reference: 1 }, { unique: true }),
       this.reversements.createIndex({ entrepriseId: 1, statut: 1 }),
+      this.reversements.createIndex({ 'pispi.txId': 1 }, { sparse: true }),
+      this.reversements.createIndex({ 'pispi.end2endId': 1 }, { sparse: true }),
+      require('../paiement/AnnulationService').initialiser(),
       this.webhooks.createIndex({ fournisseur: 1, evenementId: 1 }, { unique: true }),
       this.audit.createIndex({ le: -1 }),
       db.collection('reconciliations').createIndex({ creeLe: -1 }),
@@ -193,6 +199,10 @@ const Finance = {
   async remboursementEffectue(r, objet, montant, { enLigne = true, fournisseur = null } = {}, session = null) {
     const R = Number(montant) || 0;
     if (R <= 0) return null;
+    // Un premier remboursement était revenu (RETOUR_RECU) et attendait dans les trop-perçus :
+    // ce nouvel envoi les solde, la répartition commission / partenaire est déjà comptée.
+    const revenu = (objet === 'solde' ? r.solde : r.acompte)?.remboursement?.fondsRetournes;
+    if (revenu?.end2endId && enLigne) return this.restituer(r, revenu, session);
     const cond = await Commission.conditionsDe(r);
     // Code promo de la plateforme : la part de la réduction liée au montant remboursé est reprise au partenaire
     const pR = subvention(r, cond, R, payeAvant(r, objet));
@@ -234,6 +244,30 @@ const Finance = {
       return res;
     };
     return session ? executer(session) : db.transaction(executer);
+  },
+
+  /**
+   * Fonds renvoyés à BABI par la banque du bénéficiaire (RETOUR_RECU) : l'argent est de nouveau chez
+   * PI-SPI, mais il reste dû à la personne qui devait le recevoir (trop-perçu à rendre).
+   */
+  async fondsRevenus({ cle, libelle, montant, reservationId = null, entrepriseId = null, meta = {} }, session = null) {
+    const M = Number(montant) || 0;
+    if (M <= 0) return null;
+    return Ledger.poster({
+      cle, type: 'FONDS_RETOURNES', libelle, reservationId, entrepriseId, meta,
+      ecritures: [{ compte: 'FONDS_PRESTATAIRE', sens: 'DEBIT', montant: M, fournisseur: 'pispi' }, { compte: 'TROP_PERCU_CLIENT', sens: 'CREDIT', montant: M }],
+    }, session);
+  },
+
+  /** Somme en trop-perçu enfin rendue au client (nouveau remboursement, retour d'un doublon). */
+  async restituer(r, { end2endId, montant, fournisseur = 'pispi' }, session = null) {
+    const M = Number(montant) || 0;
+    if (M <= 0) return null;
+    return Ledger.poster({
+      cle: `RESTITUTION:${end2endId}`, type: 'RESTITUTION_CLIENT', libelle: `Somme rendue au client ${r.id}`, reservationId: r.id, entrepriseId: r.entrepriseId,
+      meta: { end2endId },
+      ecritures: [{ compte: 'TROP_PERCU_CLIENT', sens: 'DEBIT', montant: M }, { compte: 'FONDS_PRESTATAIRE', sens: 'CREDIT', montant: M, fournisseur }],
+    }, session);
   },
 
   /**
@@ -322,15 +356,20 @@ const Finance = {
     return this.beneficiaires.findOne({ _id: { $eq: String(entrepriseId) } });
   },
 
-  async enregistrerBeneficiaire(entrepriseId, { type, operateur, beneficiaire, destination } = {}, par) {
+  async enregistrerBeneficiaire(entrepriseId, { type, operateur, beneficiaire, destination, participant } = {}, par) {
     const t = TYPES_BENEFICIAIRE[type];
     if (!t) throw new ErreurFinance('Moyen de versement invalide');
     const nom = texte(beneficiaire, 100);
     const dest = texte(destination, 60);
     if (nom.length < 2) throw new ErreurFinance('Indiquez le nom du bénéficiaire (titulaire du compte)');
     if (!t.format.test(dest)) throw new ErreurFinance(`Coordonnées invalides : ${t.aide} attendu`);
+    // Contrôles PI-SPI : titulaire de l'adresse de paiement, ou établissement choisi dans la liste officielle
+    const V = this.PiSpiVersements;
+    const etablissement = type === 'pispi' ? null : await V.participant(participant);
+    const controle = type === 'pispi' ? await V.controlerAlias(dest.toLowerCase(), nom) : null;
     const doc = {
-      type, operateur: texte(operateur, 40) || null, beneficiaire: nom, destination: type === 'pispi' ? dest.toLowerCase() : dest,
+      type, operateur: texte(operateur, 40) || etablissement?.nom || null, beneficiaire: nom, destination: type === 'pispi' ? dest.toLowerCase() : dest,
+      participant: etablissement, controle,
       statut: 'a_verifier', modifieLe: new Date(), modifiePar: par, verifieLe: null, verifiePar: null, motif: null,
     };
     await this.beneficiaires.updateOne({ _id: String(entrepriseId) }, { $set: doc }, { upsert: true });
@@ -382,7 +421,7 @@ const Finance = {
     const maintenant = new Date();
     const doc = {
       reference: await Ledger.prochaineReference('PO'), entrepriseId, montant, devise: 'XOF', statut: 'EN_ATTENTE_APPROBATION',
-      beneficiaire: { type: b.type, operateur: b.operateur, beneficiaire: b.beneficiaire, destination: b.destination },
+      beneficiaire: { type: b.type, operateur: b.operateur, beneficiaire: b.beneficiaire, destination: b.destination, participant: b.participant || null, controle: b.controle || null },
       allocations, demandeLe: maintenant, demandePar: par, historique: [{ statut: 'EN_ATTENTE_APPROBATION', le: maintenant, par }],
     };
     const { insertedId } = await this.reversements.insertOne(doc);
@@ -402,6 +441,12 @@ const Finance = {
    * confirmer (preuve obligatoire), echec (contre-passation), annuler.
    */
   async agirReversement(id, action, donnees = {}, par) {
+    // Envoi par PI-SPI (voir PiSpiVersements.js)
+    const V = this.PiSpiVersements;
+    if (action === 'preparer_pispi') return V.preparer(id, par);
+    if (action === 'envoyer_pispi') return V.envoyer(id, par);
+    if (action === 'abandonner_pispi') return V.abandonner(id, par);
+    if (action === 'suivre_pispi') { await V.suivre((await this.reversement(id))._id); return this.reversement(id); }
     const p = await this.reversement(id);
     const TRANSITIONS = {
       approuver: { de: ['EN_ATTENTE_APPROBATION'], vers: 'APPROUVE' },
@@ -429,49 +474,86 @@ const Finance = {
       Object.assign(set, { confirmeLe: maintenant, confirmePar: par });
     }
 
+    // Reversement confié à PI-SPI : seul le suivi automatique le fait avancer (évite un double paiement)
+    if (PISPI_ACTIFS.includes(p.pispi?.statut)) {
+      throw new ErreurFinance(p.pispi.statut === 'INITIE'
+        ? 'Un envoi PI-SPI est préparé : confirmez-le ou abandonnez-le d\'abord'
+        : 'Reversement en cours d\'envoi par PI-SPI : son statut se met à jour automatiquement', 409);
+    }
+
     if (action === 'executer') {
       const reference = texte(donnees.referenceExterne, 80);
       const source = SOURCES.includes(donnees.source) ? donnees.source : null;
       if (reference.length < 3) throw new ErreurFinance('Indiquez la référence de l\'opération de virement');
       if (!source) throw new ErreurFinance('Indiquez d\'où partent les fonds (geniuspay, pispi ou autre)');
-      // Les dettes ont pu changer depuis la demande (remboursement, litige) : on revérifie
-      const dispo = await this.disponible(p.entrepriseId);
-      const parDette = new Map(dispo.toutes.map(d => [d.reservationId, d]));
-      for (const a of p.allocations) {
-        const d = parDette.get(a.reservationId);
-        const valide = d && (a.montant < 0 ? d.statut === 'A_DEDUIRE' && d.reste <= a.montant : ['ELIGIBLE', 'PARTIELLEMENT_VERSEE'].includes(d.statut) && d.reste >= a.montant);
-        if (!valide) throw new ErreurFinance('Les sommes dues ont changé depuis la demande : rejetez ce reversement et créez-en un nouveau', 409);
-      }
-      await db.transaction(async (s) => {
-        await Ledger.poster({
-          cle: `REVERSEMENT:${p._id}`, type: 'REVERSEMENT_PROPRIETAIRE', libelle: `Reversement ${p.reference}`, entrepriseId: p.entrepriseId, par,
-          meta: { reversement: p.reference, referenceExterne: reference, source },
-          ecritures: [
-            { compte: 'DETTE_PROPRIETAIRE', sens: 'DEBIT', montant: p.montant },
-            { compte: 'FONDS_PRESTATAIRE', sens: 'CREDIT', montant: p.montant, fournisseur: source },
-          ],
-        }, s);
-        for (const a of p.allocations) await this.dettes.updateOne({ _id: a.reservationId }, { $inc: { verse: a.montant } }, { session: s });
-        await this.reversements.updateOne({ _id: p._id, statut: 'APPROUVE' }, { $set: { ...set, executeLe: maintenant, executePar: par, referenceExterne: reference, source }, $push: { historique: ajout } }, { session: s });
-      });
-      await this.journaliser(par, 'REVERSEMENT_EXECUTE', { reversement: p.reference, montant: p.montant, referenceExterne: reference });
+      await this.verifierAllocations(p);
+      await this.comptabiliserExecution(p, { reference, source, par });
       return this.reversement(id);
     }
 
     if (action === 'echec') {
-      await db.transaction(async (s) => {
-        const t2 = await Ledger.transactions.findOne({ cle: `REVERSEMENT:${p._id}` }, { session: s });
-        if (t2) await Ledger.contrePasser(t2._id, { motif: `Reversement ${p.reference} en échec : ${motif}`, par }, s);
-        for (const a of p.allocations) await this.dettes.updateOne({ _id: a.reservationId }, { $inc: { verse: -a.montant } }, { session: s });
-        await this.reversements.updateOne({ _id: p._id, statut: 'EXECUTE' }, { $set: set, $push: { historique: ajout } }, { session: s });
-      });
-      await this.journaliser(par, 'REVERSEMENT_ECHEC', { reversement: p.reference, motif });
+      await this.annulerExecution(p, { motif, par, de: ['EXECUTE'] });
       return this.reversement(id);
     }
 
     await this.reversements.updateOne({ _id: p._id, statut: p.statut }, { $set: { ...set, ...(motif ? { motif } : {}) }, $push: { historique: ajout } });
     await this.journaliser(par, `REVERSEMENT_${t.vers}`, { reversement: p.reference, motif: motif || null });
     return this.reversement(id);
+  },
+
+  /** Les dettes ont pu changer depuis la demande (remboursement, litige) : on revérifie avant de verser. */
+  async verifierAllocations(p) {
+    const dispo = await this.disponible(p.entrepriseId);
+    const parDette = new Map(dispo.toutes.map(d => [d.reservationId, d]));
+    for (const a of p.allocations) {
+      const d = parDette.get(a.reservationId);
+      const valide = d && (a.montant < 0 ? d.statut === 'A_DEDUIRE' && d.reste <= a.montant : ['ELIGIBLE', 'PARTIELLEMENT_VERSEE'].includes(d.statut) && d.reste >= a.montant);
+      if (!valide) throw new ErreurFinance('Les sommes dues ont changé depuis la demande : rejetez ce reversement et créez-en un nouveau', 409);
+    }
+  },
+
+  /** Virement parti : écriture au registre, sommes versées, statut EXECUTE (une seule fois). */
+  async comptabiliserExecution(p, { reference, source, par, extra = {} }) {
+    const maintenant = new Date();
+    const fait = await db.transaction(async (s) => {
+      const res = await this.reversements.updateOne(
+        { _id: p._id, statut: 'APPROUVE' },
+        { $set: { statut: 'EXECUTE', executeLe: maintenant, executePar: par, referenceExterne: reference, source, ...extra }, $push: { historique: { statut: 'EXECUTE', le: maintenant, par } } },
+        { session: s }
+      );
+      if (res.modifiedCount !== 1) return false;
+      await Ledger.poster({
+        cle: `REVERSEMENT:${p._id}`, type: 'REVERSEMENT_PROPRIETAIRE', libelle: `Reversement ${p.reference}`, entrepriseId: p.entrepriseId, par,
+        meta: { reversement: p.reference, referenceExterne: reference, source },
+        ecritures: [
+          { compte: 'DETTE_PROPRIETAIRE', sens: 'DEBIT', montant: p.montant },
+          { compte: 'FONDS_PRESTATAIRE', sens: 'CREDIT', montant: p.montant, fournisseur: source },
+        ],
+      }, s);
+      for (const a of p.allocations) await this.dettes.updateOne({ _id: a.reservationId }, { $inc: { verse: a.montant } }, { session: s });
+      return true;
+    });
+    if (fait) await this.journaliser(par, 'REVERSEMENT_EXECUTE', { reversement: p.reference, montant: p.montant, referenceExterne: reference });
+    return fait;
+  },
+
+  /** Virement en échec ou revenu : contre-passation, sommes à nouveau dues, statut ECHEC (une seule fois). */
+  async annulerExecution(p, { motif, par, de, extra = {} }) {
+    const maintenant = new Date();
+    const fait = await db.transaction(async (s) => {
+      const res = await this.reversements.updateOne(
+        { _id: p._id, statut: { $in: de } },
+        { $set: { statut: 'ECHEC', motif, ...extra }, $push: { historique: { statut: 'ECHEC', le: maintenant, par, motif } } },
+        { session: s }
+      );
+      if (res.modifiedCount !== 1) return false;
+      const t2 = await Ledger.transactions.findOne({ cle: `REVERSEMENT:${p._id}` }, { session: s });
+      if (t2) await Ledger.contrePasser(t2._id, { motif: `Reversement ${p.reference} en échec : ${motif}`, par }, s);
+      for (const a of p.allocations) await this.dettes.updateOne({ _id: a.reservationId }, { $inc: { verse: -a.montant } }, { session: s });
+      return true;
+    });
+    if (fait) await this.journaliser(par, 'REVERSEMENT_ECHEC', { reversement: p.reference, motif });
+    return fait;
   },
 
   /** Preuve du virement (PDF ou image), stockée de façon privée. */
@@ -512,7 +594,7 @@ const Finance = {
     let corps = null;
     try { corps = JSON.parse(corpsBrut.toString('utf8')); } catch { /* corps illisible */ }
     const evenementId = String(corps?.id || corps?.event_id || corps?.data?.id || '') || crypto.createHash('sha256').update(corpsBrut).digest('hex');
-    const reference = String(corps?.data?.reference || corps?.data?.metadata?.txId || (Array.isArray(corps?.data) ? corps.data.map(e => e.txId).filter(Boolean).join(',') : '') || '').slice(0, 200) || null;
+    const reference = String(corps?.data?.reference || corps?.data?.metadata?.txId || (Array.isArray(corps?.data) ? corps.data.map(e => e?.txId || e?.end2endId).filter(Boolean).join(',') : '') || '').slice(0, 200) || null;
     const maintenant = new Date();
     const res = await this.webhooks.findOneAndUpdate(
       { fournisseur, evenementId },
@@ -627,7 +709,7 @@ const Finance = {
       totalCommissions: dettes.reduce((s, d) => s + d.commission, 0),
       dettes,
       reversements: reversements.map(({ preuve, allocations, historique, demandePar, approuvePar, executePar, confirmePar, ...p }) => ({ ...p, preuve: Boolean(preuve) })),
-      beneficiaire: beneficiaire ? { type: beneficiaire.type, operateur: beneficiaire.operateur, beneficiaire: beneficiaire.beneficiaire, destination: beneficiaire.destination, statut: beneficiaire.statut, motif: beneficiaire.motif } : null,
+      beneficiaire: beneficiaire ? { type: beneficiaire.type, operateur: beneficiaire.operateur, beneficiaire: beneficiaire.beneficiaire, destination: beneficiaire.destination, participant: beneficiaire.participant?.code || null, titulairePiSpi: beneficiaire.controle?.nom || null, statut: beneficiaire.statut, motif: beneficiaire.motif } : null,
       types: Object.fromEntries(Object.entries(TYPES_BENEFICIAIRE).map(([k, v]) => [k, { libelle: v.libelle, aide: v.aide }])),
     };
   },
