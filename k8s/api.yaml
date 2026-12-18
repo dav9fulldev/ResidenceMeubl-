@@ -1,0 +1,60 @@
+# API BABI RESIDENCE. Secrets (identifiants admin, clé des jetons) : secret « residence-secrets »,
+# créé à la main (voir k8s/README.md), jamais dans Git.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: residence-config
+data:
+  NODE_ENV: production
+  PORT: "5001"
+  # directConnection : le replica set local s'annonce sous « localhost »
+  MONGODB_URI: mongodb://mongo:27017/?directConnection=true
+  MONGODB_DB: babi-local
+  FRONTEND_URL: http://localhost:30080
+  TRUST_PROXY: "1"
+  # Démonstration : aucun appel réel à PI-SPI ni à GeniusPay
+  PAIEMENT_MODE: simulation
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: residence-api
+  labels: { app: residence-api }
+spec:
+  replicas: 1
+  selector:
+    matchLabels: { app: residence-api }
+  template:
+    metadata:
+      labels: { app: residence-api }
+    spec:
+      containers:
+        - name: api
+          image: residence-api:local
+          imagePullPolicy: Never # image construite sur ce Mac (docker build)
+          ports:
+            - containerPort: 5001
+          envFrom:
+            - configMapRef: { name: residence-config }
+            - secretRef: { name: residence-secrets }
+          readinessProbe:
+            httpGet: { path: /health, port: 5001 }
+            initialDelaySeconds: 5
+            periodSeconds: 10
+          livenessProbe:
+            httpGet: { path: /health, port: 5001 }
+            initialDelaySeconds: 30
+            periodSeconds: 20
+          resources:
+            requests: { cpu: 100m, memory: 192Mi }
+            limits: { memory: 768Mi }
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: residence-api
+spec:
+  selector: { app: residence-api }
+  ports:
+    - port: 5001
+      targetPort: 5001

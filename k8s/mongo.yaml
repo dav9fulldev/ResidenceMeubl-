@@ -1,0 +1,69 @@
+# Base MongoDB locale (jamais la base Atlas de production).
+# Lancée en replica set à un seul membre : le module financier utilise des transactions.
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: mongo-donnees
+spec:
+  accessModes: [ReadWriteOnce]
+  resources:
+    requests:
+      storage: 2Gi
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: mongo
+  labels: { app: mongo }
+spec:
+  replicas: 1
+  strategy: { type: Recreate } # un seul mongod à la fois sur le volume
+  selector:
+    matchLabels: { app: mongo }
+  template:
+    metadata:
+      labels: { app: mongo }
+    spec:
+      containers:
+        - name: mongo
+          image: mongo:8
+          args: ["--replSet", "rs0", "--bind_ip_all"]
+          ports:
+            - containerPort: 27017
+          volumeMounts:
+            - name: donnees
+              mountPath: /data/db
+          lifecycle:
+            postStart:
+              exec:
+                # Initialise le replica set au premier démarrage (sans effet ensuite)
+                command:
+                  - sh
+                  - -c
+                  - |
+                    for i in $(seq 1 30); do
+                      mongosh --quiet --eval 'try { rs.status().ok } catch (e) { rs.initiate({ _id: "rs0", members: [{ _id: 0, host: "localhost:27017" }] }).ok }' && exit 0
+                      sleep 2
+                    done
+          readinessProbe:
+            exec:
+              command: ["mongosh", "--quiet", "--eval", "db.hello().isWritablePrimary ? quit(0) : quit(1)"]
+            initialDelaySeconds: 5
+            periodSeconds: 5
+          resources:
+            requests: { cpu: 100m, memory: 256Mi }
+            limits: { memory: 1Gi }
+      volumes:
+        - name: donnees
+          persistentVolumeClaim:
+            claimName: mongo-donnees
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: mongo
+spec:
+  selector: { app: mongo }
+  ports:
+    - port: 27017
+      targetPort: 27017
