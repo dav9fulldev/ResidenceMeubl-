@@ -71,3 +71,6 @@
 .plat-incidents { margin-top: 18px; }
 .plat-incidents h2 { display: flex; align-items: center; gap: 8px; font-size: 1.05rem; margin: 0 0 10px; }
 .plat-incidents td:nth-child(2) { overflow-wrap: anywhere; min-width: 220px; }
+/* Envoi d'un reversement par PI-SPI : nom du titulaire à lire avant de confirmer */
+.fin-pispi { display: flex; flex-direction: column; gap: 4px; padding: 8px 10px; border: 1px solid #cbd5e1; border-radius: 8px; background: #f8fafc; }
+.fin-pispi p { margin: 0; }

@@ -87,7 +87,7 @@ plateforme.get('/entreprises', async (req, res) => {
         id: e.id, nom: e.nom, statut: e.statut, versable: dispo.montant,
         enAttente: dispo.toutes.filter(d => d.statut === 'EN_ATTENTE').reduce((s, d) => s + d.reste, 0),
         bloque: dispo.toutes.filter(d => ['BLOQUEE', 'LITIGE'].includes(d.statut)).reduce((s, d) => s + d.reste, 0),
-        beneficiaire: b ? { type: b.type, operateur: b.operateur, beneficiaire: b.beneficiaire, destination: b.destination, statut: b.statut, motif: b.motif } : null,
+        beneficiaire: b ? { type: b.type, operateur: b.operateur, beneficiaire: b.beneficiaire, destination: b.destination, participant: b.participant || null, controle: b.controle || null, statut: b.statut, motif: b.motif } : null,
         reversementEnCours: enCours ? { id: enCours._id.toString(), reference: enCours.reference, statut: enCours.statut, montant: enCours.montant } : null,
       });
     }
@@ -171,6 +171,22 @@ plateforme.get('/webhooks', async (req, res) => {
   } catch (e) { erreur(res, e, 'lors de la lecture des notifications'); }
 });
 
+// PI-SPI : demandes d'annulation reçues, fonds renvoyés, état des reversements automatiques
+plateforme.get('/pispi', async (req, res) => {
+  try {
+    const Annulations = require('../services/paiement/AnnulationService');
+    res.json({ success: true, data: { reversements: Finance.PiSpiVersements.etat(), ...(await Annulations.lister()) } });
+  } catch (e) { erreur(res, e, 'lors de la lecture des opérations PI-SPI'); }
+});
+
+plateforme.put('/pispi/annulations/:id', async (req, res) => {
+  try {
+    if (typeof req.body?.decision !== 'boolean') throw new Finance.ErreurFinance('Décision attendue : accepter (true) ou refuser (false)');
+    const Annulations = require('../services/paiement/AnnulationService');
+    res.json({ success: true, data: await Annulations.repondre(req.params.id, req.body.decision, qui(req)) });
+  } catch (e) { erreur(res, e, 'lors de la réponse à la demande d\'annulation'); }
+});
+
 plateforme.get('/audit', async (req, res) => {
   try { res.json({ success: true, data: await Finance.audit.find({}).sort({ le: -1 }).limit(200).toArray() }); } catch (e) { erreur(res, e, 'lors de la lecture du journal'); }
 });
@@ -180,6 +196,11 @@ plateforme.get('/audit', async (req, res) => {
 entreprise.get('/', async (req, res) => {
   if (Tenant.estPrincipale()) return res.json({ success: true, data: null }); // la plateforme encaisse pour elle-même
   try { res.json({ success: true, data: await Finance.revenusEntreprise(Tenant.courante()) }); } catch (e) { erreur(res, e, 'lors de la lecture des revenus'); }
+});
+
+// Établissements raccordés à PI-SPI (banques, Mobile Money) : null si la liste est indisponible
+entreprise.get('/participants', async (req, res) => {
+  try { res.json({ success: true, data: await Finance.PiSpiVersements.participants() }); } catch (e) { erreur(res, e, 'lors de la lecture des établissements'); }
 });
 
 entreprise.put('/beneficiaire', requireAdmin.proprietaire, async (req, res) => {

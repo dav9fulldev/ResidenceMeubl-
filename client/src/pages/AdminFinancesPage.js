@@ -23,9 +23,10 @@ export const STATUTS_REVERSEMENT = {
 const TYPES_TX = {
   PAIEMENT_CLIENT: 'Paiement client', PAIEMENT_EN_DOUBLE: 'Paiement en double', COMMISSION_SUR_PLACE: 'Commission (solde sur place)',
   REMBOURSEMENT_CLIENT: 'Remboursement', ANNULATION_COMMISSION: 'Commission rendue', REVERSEMENT_PROPRIETAIRE: 'Reversement', CONTREPASSATION: 'Contre-passation',
+  FONDS_RETOURNES: 'Fonds renvoyés à BABI', RESTITUTION_CLIENT: 'Somme rendue au client',
 };
 const TYPES_BENEF = { mobile_money: 'Mobile Money', virement: 'Virement', pispi: 'PI-SPI' };
-const ONGLETS = [['apercu', 'Vue d\'ensemble'], ['reversements', 'Reversements'], ['dettes', 'Sommes dues'], ['registre', 'Registre'], ['rapprochement', 'Rapprochement'], ['reglages', 'Commission et journal']];
+const ONGLETS = [['apercu', 'Vue d\'ensemble'], ['reversements', 'Reversements'], ['pispi', 'Annulations PI-SPI'], ['dettes', 'Sommes dues'], ['registre', 'Registre'], ['rapprochement', 'Rapprochement'], ['reglages', 'Commission et journal']];
 export const Badge = ({ table, valeur }) => {
   const [libelle, classe] = table[valeur] || [valeur, 'neutre'];
   return <span className={`adm-badge ${classe}`}>{libelle}</span>;
@@ -44,7 +45,8 @@ const AdminFinancesPage = () => {
   const charger = useCallback(async () => {
     try {
       if (onglet === 'apercu') setD({ apercu: await appel('/apercu') });
-      if (onglet === 'reversements') { const [entreprises, reversements] = await Promise.all([appel('/entreprises'), appel('/reversements')]); setD({ entreprises, reversements }); }
+      if (onglet === 'reversements') { const [entreprises, reversements, pispi] = await Promise.all([appel('/entreprises'), appel('/reversements'), appel('/pispi')]); setD({ entreprises, reversements, pispi }); }
+      if (onglet === 'pispi') setD({ pispi: await appel('/pispi') });
       if (onglet === 'dettes') setD({ dettes: await appel('/dettes') });
       if (onglet === 'registre') setD({ registre: await appel('/registre') });
       if (onglet === 'rapprochement') setD({ rapprochements: await appel('/rapprochements') });
@@ -97,6 +99,10 @@ const AdminFinancesPage = () => {
 
       {onglet === 'reversements' && d.entreprises && (
         <Reversements d={d} appel={appel} agir={agir} enCours={enCours} />
+      )}
+
+      {onglet === 'pispi' && d.pispi && (
+        <AnnulationsPiSpi d={d.pispi} appel={appel} agir={agir} enCours={enCours} />
       )}
 
       {onglet === 'dettes' && d.dettes && (
@@ -176,6 +182,7 @@ const Reversements = ({ d, appel, agir, enCours }) => {
               <tr key={e.id}>
                 <td><b>{e.nom}</b></td><td><b>{fcfa(e.versable)}</b></td><td>{fcfa(e.enAttente)}{e.bloque > 0 && <small>{fcfa(e.bloque)} bloqués</small>}</td>
                 <td>{e.beneficiaire ? <>{e.beneficiaire.beneficiaire}<small>{TYPES_BENEF[e.beneficiaire.type] || e.beneficiaire.type} {e.beneficiaire.operateur || ''} · {e.beneficiaire.destination}</small>
+                  <ControlePiSpi b={e.beneficiaire} />
                   {e.beneficiaire.statut === 'verifie' ? <span className="adm-badge confirmee">Vérifiées</span> : (
                     <span className="fin-actions-ligne">
                       <button type="button" className="adm-btn principal" disabled={enCours} onClick={() => agir(() => appel(`/beneficiaires/${e.id}`, { method: 'PUT', body: { valide: true } }), 'Coordonnées vérifiées.')}><FaCheck /> Vérifier</button>
@@ -202,20 +209,23 @@ const Reversements = ({ d, appel, agir, enCours }) => {
               <tr key={p.id}>
                 <td><code>{p.reference}</code><small>{dateCourte(p.demandeLe)}</small></td><td>{p.entreprise}</td><td><b>{fcfa(p.montant)}</b></td>
                 <td>{p.beneficiaire.beneficiaire}<small>{TYPES_BENEF[p.beneficiaire.type] || p.beneficiaire.type} {p.beneficiaire.operateur || ''} · {p.beneficiaire.destination}</small></td>
-                <td><Badge table={STATUTS_REVERSEMENT} valeur={p.statut} />{p.referenceExterne && <small>Réf. {p.referenceExterne} ({p.source})</small>}{p.motif && <small>{p.motif}</small>}</td>
+                <td>{p.statut === 'EXECUTE' && p.pispi?.statut === 'ENVOYE' ? <span className="adm-badge demande">Envoyé par PI-SPI, confirmation attendue</span> : <Badge table={STATUTS_REVERSEMENT} valeur={p.statut} />}
+                  {p.referenceExterne && <small>Réf. {p.referenceExterne} ({p.source})</small>}{p.pispi?.payeNom && p.statut !== 'APPROUVE' && <small>Titulaire selon PI-SPI : {p.pispi.payeNom}</small>}{p.motif && <small>{p.motif}</small>}</td>
                 <td className="fin-actions">
                   {p.statut === 'EN_ATTENTE_APPROBATION' && <button type="button" className="adm-btn principal" disabled={enCours} onClick={() => agir(() => appel(`/reversements/${p.id}`, { method: 'PUT', body: { action: 'approuver' } }), 'Reversement approuvé : effectuez le virement puis enregistrez-le.')}><FaCheck /> Approuver</button>}
-                  {p.statut === 'APPROUVE' && <button type="button" className="adm-btn principal" disabled={enCours} onClick={() => setExecution({ id: p.id, referenceExterne: '', source: 'geniuspay', montant: p.montant })}><FaPaperPlane /> Enregistrer le virement</button>}
-                  {p.statut === 'EXECUTE' && (
+                  {p.statut === 'APPROUVE' && <EnvoiPiSpi p={p} etat={d.pispi?.reversements} appel={appel} agir={agir} enCours={enCours} />}
+                  {p.statut === 'APPROUVE' && !ACTIFS_PISPI.includes(p.pispi?.statut) && <button type="button" className="adm-btn" disabled={enCours} onClick={() => setExecution({ id: p.id, referenceExterne: '', source: 'geniuspay', montant: p.montant })}><FaPaperPlane /> Enregistrer un virement manuel</button>}
+                  {p.statut === 'EXECUTE' && !p.pispi?.statut && (
                     <label className="adm-btn">
                       <FaFileUpload /> {p.preuve ? 'Remplacer la preuve' : 'Joindre la preuve'}
                       <input type="file" hidden accept="application/pdf,image/*" onChange={async (ev) => { const f = ev.target.files?.[0]; ev.target.value = ''; if (f) agir(async () => appel(`/reversements/${p.id}/preuve`, { method: 'POST', body: { contenu: await fichierEnBase64(f), nom: f.name } }), 'Preuve jointe.'); }} />
                     </label>
                   )}
                   {p.preuve && <button type="button" className="adm-btn" onClick={() => ouvrirPrive(API_ENDPOINTS.admin.finance(`/reversements/${p.id}/preuve`))}><FaDownload /> Preuve</button>}
-                  {p.statut === 'EXECUTE' && <button type="button" className="adm-btn principal" disabled={enCours || !p.preuve} onClick={() => agir(() => appel(`/reversements/${p.id}`, { method: 'PUT', body: { action: 'confirmer' } }), 'Reversement confirmé.')}><FaCheck /> Confirmer</button>}
-                  {['EN_ATTENTE_APPROBATION', 'APPROUVE'].includes(p.statut) && <button type="button" className="adm-btn" disabled={enCours} onClick={() => { const motif = window.prompt('Motif du rejet'); if (motif) agir(() => appel(`/reversements/${p.id}`, { method: 'PUT', body: { action: 'rejeter', motif } }), 'Reversement rejeté.'); }}><FaTimes /> Rejeter</button>}
-                  {p.statut === 'EXECUTE' && <button type="button" className="adm-btn danger" disabled={enCours} onClick={() => { const motif = window.prompt('Le virement a échoué ? Motif :'); if (motif) agir(() => appel(`/reversements/${p.id}`, { method: 'PUT', body: { action: 'echec', motif } }), 'Échec enregistré : écritures contre-passées, sommes à nouveau dues.'); }}>Échec</button>}
+                  {p.statut === 'EXECUTE' && p.pispi?.statut === 'ENVOYE' && <button type="button" className="adm-btn" disabled={enCours} onClick={() => agir(() => appel(`/reversements/${p.id}`, { method: 'PUT', body: { action: 'suivre_pispi' } }), 'Statut relu chez PI-SPI.')}><FaSync /> Actualiser</button>}
+                  {p.statut === 'EXECUTE' && !p.pispi?.statut && <button type="button" className="adm-btn principal" disabled={enCours || !p.preuve} onClick={() => agir(() => appel(`/reversements/${p.id}`, { method: 'PUT', body: { action: 'confirmer' } }), 'Reversement confirmé.')}><FaCheck /> Confirmer</button>}
+                  {['EN_ATTENTE_APPROBATION', 'APPROUVE'].includes(p.statut) && !ACTIFS_PISPI.includes(p.pispi?.statut) && <button type="button" className="adm-btn" disabled={enCours} onClick={() => { const motif = window.prompt('Motif du rejet'); if (motif) agir(() => appel(`/reversements/${p.id}`, { method: 'PUT', body: { action: 'rejeter', motif } }), 'Reversement rejeté.'); }}><FaTimes /> Rejeter</button>}
+                  {p.statut === 'EXECUTE' && !p.pispi?.statut && <button type="button" className="adm-btn danger" disabled={enCours} onClick={() => { const motif = window.prompt('Le virement a échoué ? Motif :'); if (motif) agir(() => appel(`/reversements/${p.id}`, { method: 'PUT', body: { action: 'echec', motif } }), 'Échec enregistré : écritures contre-passées, sommes à nouveau dues.'); }}>Échec</button>}
                 </td>
               </tr>
             ))}
@@ -243,6 +253,126 @@ const Reversements = ({ d, appel, agir, enCours }) => {
           </form>
         </div>
       )}
+    </>
+  );
+};
+
+const ACTIFS_PISPI = ['PREPARATION', 'INITIE', 'ENVOI', 'ENVOYE', 'IRREVOCABLE'];
+const CATEGORIES_PISPI = { P: 'particulier', C: 'commerçant', B: 'entreprise', G: 'administration' };
+const dateHeure = (d) => (d ? new Date(d).toLocaleString('fr-FR', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : '—');
+
+/** Titulaire de l'adresse PI-SPI déclarée par le partenaire, lu chez PI-SPI. */
+const ControlePiSpi = ({ b }) => {
+  const c = b?.controle;
+  if (b?.type !== 'pispi' && b?.participant === null) return <small className="fin-motif">Établissement non choisi dans la liste PI-SPI : reversement manuel uniquement</small>;
+  if (!c) return null;
+  if (c.indisponible) return <small className="fin-motif">Titulaire non vérifiable chez PI-SPI pour l'instant</small>;
+  return (
+    <small className={c.concordant ? 'fin-ok' : 'fin-alerte'}>
+      {c.concordant ? <FaCheckCircle /> : <FaExclamationTriangle />} Titulaire selon PI-SPI : <b>{c.nom}</b>{c.categorie ? ` (${CATEGORIES_PISPI[c.categorie] || c.categorie})` : ''}{!c.concordant && ' : différent du nom déclaré'}
+    </small>
+  );
+};
+
+/**
+ * Reversement approuvé envoyé par PI-SPI : 1. PI-SPI vérifie le compte et renvoie le nom du titulaire
+ * (aucun argent ne part) ; 2. l'administrateur lit ce nom et confirme l'envoi.
+ */
+const EnvoiPiSpi = ({ p, etat, appel, agir, enCours }) => {
+  const s = p.pispi?.statut;
+  const action = (nom, ok) => agir(() => appel(`/reversements/${p.id}`, { method: 'PUT', body: { action: nom } }), ok);
+  if (s === 'INITIE') {
+    return (
+      <div className="fin-pispi">
+        <p>PI-SPI a vérifié le compte : <b>{p.pispi.payeNom || 'nom non communiqué'}</b>{p.pispi.payePays ? ` (${p.pispi.payePays})` : ''}</p>
+        {p.pispi.concordant === false && <p className="fin-alerte"><FaExclamationTriangle /> Différent du titulaire déclaré ({p.beneficiaire.beneficiaire}) : vérifiez avant d'envoyer.</p>}
+        <small>À confirmer avant le {dateHeure(p.pispi.expireLe)}</small>
+        <span className="fin-actions-ligne">
+          <button type="button" className="adm-btn principal" disabled={enCours} onClick={() => window.confirm(`Envoyer ${fcfa(p.montant)} à ${p.pispi.payeNom || p.beneficiaire.beneficiaire} par PI-SPI ? Un paiement envoyé ne peut pas être repris.`) && action('envoyer_pispi', 'Envoi confirmé : PI-SPI traite le paiement.')}><FaPaperPlane /> Envoyer {fcfa(p.montant)}</button>
+          <button type="button" className="adm-btn" disabled={enCours} onClick={() => action('abandonner_pispi', 'Envoi abandonné : rien n\'a été envoyé.')}><FaTimes /> Abandonner</button>
+        </span>
+      </div>
+    );
+  }
+  if (['PREPARATION', 'ENVOI'].includes(s)) {
+    return (
+      <span className="fin-actions-ligne">
+        <small>{s === 'PREPARATION' ? 'Vérification du compte en cours chez PI-SPI…' : 'Envoi en cours chez PI-SPI…'}</small>
+        <button type="button" className="adm-btn" disabled={enCours} onClick={() => action('suivre_pispi', 'Statut relu chez PI-SPI.')}><FaSync /> Actualiser</button>
+      </span>
+    );
+  }
+  if (!etat?.actif) return null;
+  return (
+    <>
+      {['REJETE', 'ANNULE', 'EXPIRE'].includes(s) && <small className="fin-motif">Dernier essai PI-SPI : {p.pispi.raison || s}</small>}
+      <button type="button" className="adm-btn principal" disabled={enCours} onClick={() => action('preparer_pispi', 'Compte vérifié par PI-SPI : lisez le nom du titulaire puis confirmez l\'envoi.')}><FaPaperPlane /> Envoyer par PI-SPI</button>
+    </>
+  );
+};
+
+const STATUTS_ANNULATION = {
+  a_traiter: ['À traiter', 'attente'], acceptee: ['Acceptée : paiement rendu', 'annulee'], refusee: ['Refusée', 'neutre'], reponse_rejetee: ['Réponse rejetée : répondre à nouveau', 'attente'],
+};
+const OBJETS = { acompte: 'Acompte', solde: 'Solde', doublon: 'Paiement en double' };
+
+/** Demandes d'annulation reçues (7 jours pour répondre) et fonds renvoyés à BABI. */
+const AnnulationsPiSpi = ({ d, appel, agir, enCours }) => {
+  const repondre = (a, decision) => {
+    const question = decision
+      ? `Accepter ? PI-SPI rendra automatiquement ${fcfa(a.montant)} au payeur.${a.dejaVerseAuPartenaire > 0 ? ` Le partenaire a déjà reçu ${fcfa(a.dejaVerseAuPartenaire)} pour ce séjour : sa part sera déduite de son prochain reversement.` : ''} La réservation n'est pas annulée automatiquement.`
+      : 'Refuser la demande d\'annulation ? Le paiement reste acquis.';
+    if (window.confirm(question)) agir(() => appel(`/pispi/annulations/${encodeURIComponent(a.id)}`, { method: 'PUT', body: { decision } }), decision ? 'Annulation acceptée : le retour de fonds est en cours.' : 'Demande refusée.');
+  };
+  const maintenant = Date.now();
+  return (
+    <>
+      <div className="adm-carte fin-tableau">
+        <h2>Demandes d'annulation reçues</h2>
+        <p className="verif-aide">La banque d'un payeur peut demander l'annulation d'un paiement pendant 90 jours. BABI RESIDENCE a 7 jours pour répondre. Accepter rend la totalité du paiement.</p>
+        <table>
+          <thead><tr><th>Reçue</th><th>Payeur</th><th>Montant</th><th>Motif</th><th>Réservation</th><th>Statut</th><th>Actions</th></tr></thead>
+          <tbody>
+            {d.annulations.length === 0 && <tr><td colSpan={7} className="ent-vide">Aucune demande d'annulation.</td></tr>}
+            {d.annulations.map(a => {
+              const ouverte = ['a_traiter', 'reponse_rejetee'].includes(a.statut);
+              const jours = Math.ceil((new Date(a.echeance).getTime() - maintenant) / 86400000);
+              return (
+                <tr key={a.id}>
+                  <td>{dateCourte(a.recueLe)}{ouverte && <small className={jours <= 2 ? 'fin-alerte' : ''}>{jours > 0 ? `Réponse avant le ${dateHeure(a.echeance)}` : 'Délai de réponse dépassé'}</small>}</td>
+                  <td>{a.client || '—'}<small><code>{a.end2endId}</code></small></td>
+                  <td><b>{fcfa(a.montant)}</b>{a.objet && <small>{OBJETS[a.objet] || a.objet}</small>}</td>
+                  <td>{a.motifLibelle || '—'}</td>
+                  <td>{a.reservationId ? <>{a.reservationId}<small>{a.entreprise}</small>{a.dejaVerseAuPartenaire > 0 && <small className="fin-alerte">Déjà reversé au partenaire : {fcfa(a.dejaVerseAuPartenaire)}</small>}</> : <small>Paiement non rattaché</small>}</td>
+                  <td><Badge table={STATUTS_ANNULATION} valeur={a.statut} />{a.retour && <small>Retour de fonds : {a.retour.statut}</small>}{a.reponduPar && <small>{a.reponduPar}</small>}</td>
+                  <td className="fin-actions">{ouverte && (
+                    <>
+                      <button type="button" className="adm-btn danger" disabled={enCours} onClick={() => repondre(a, true)}><FaUndo /> Accepter</button>
+                      <button type="button" className="adm-btn" disabled={enCours} onClick={() => repondre(a, false)}><FaTimes /> Refuser</button>
+                    </>
+                  )}</td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
+      <div className="adm-carte fin-tableau">
+        <h2>Fonds renvoyés à BABI RESIDENCE</h2>
+        <p className="verif-aide">Paiements envoyés par BABI (remboursement, reversement) puis renvoyés par l'établissement du bénéficiaire : compte bloqué ou clôturé, refus du bénéficiaire.</p>
+        <table>
+          <thead><tr><th>Reçus</th><th>Montant</th><th>Motif</th><th>Concerne</th></tr></thead>
+          <tbody>
+            {d.retours.length === 0 && <tr><td colSpan={4} className="ent-vide">Aucun retour de fonds.</td></tr>}
+            {d.retours.map(r => (
+              <tr key={r.id}>
+                <td>{dateCourte(r.recuLe)}<small><code>{r.end2endId}</code></small></td><td><b>{fcfa(r.montant)}</b></td><td>{r.motifLibelle || '—'}</td>
+                <td>{r.lien?.type === 'reversement' ? <>Reversement {r.lien.reference}<small>De nouveau dû au partenaire, coordonnées à revérifier</small></> : r.lien?.type === 'remboursement' ? <>Remboursement {r.lien.reservationId}<small>Voyageur à rembourser à nouveau</small></> : <small>Non rattaché : à vérifier sur le relevé PI-SPI</small>}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
     </>
   );
 };

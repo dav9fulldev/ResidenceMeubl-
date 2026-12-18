@@ -388,18 +388,39 @@ class PaymentService {
   // Traite les évènements (appelé après la réponse 204)
   async traiterEvenements(corps) {
     const evenements = Array.isArray(corps?.data) ? corps.data : [];
+    const Annulations = require('./AnnulationService');
     for (const ev of evenements) {
       if (['PAIEMENT_ENVOYE', 'PAIEMENT_REJETE'].includes(ev?.evCode) && ev.txId && String(ev.txId).startsWith('RMB')) {
         const r = await this.collection.findOne({ 'acompte.remboursement.txId': { $eq: String(ev.txId) } }, { projection: { id: 1 } });
         if (r) await require('./RefundService').verifier(r.id).catch(e => console.error('⚠️ Webhook remboursement :', e.message));
         continue;
       }
+      // Reversement à un partenaire (txId « PO-… », ou retrouvé par end2endId)
+      if (['PAIEMENT_ENVOYE', 'PAIEMENT_REJETE'].includes(ev?.evCode)) {
+        await require('../finance').PiSpiVersements.parEvenement(ev).catch(e => console.error('⚠️ Webhook reversement PI-SPI :', e.message));
+        continue;
+      }
       if (['RETOUR_ENVOYE', 'RETOUR_REJETE'].includes(ev?.evCode) && ev.end2endId) {
         try {
           await require('./RefundService').verifierParEnd2endId(String(ev.end2endId));
+          await Annulations.suivreRetour(String(ev.end2endId));
         } catch (error) {
           console.error('⚠️ Webhook retour PI-SPI :', error.message);
         }
+        continue;
+      }
+      // Demande d'annulation d'un paiement reçu : 7 jours pour répondre (décision d'un administrateur)
+      if (ev?.evCode === 'ANNULATION_DEMANDE') {
+        await Annulations.recevoirAnnulation(ev).catch(e => console.error('⚠️ Webhook annulation PI-SPI :', e.message));
+        continue;
+      }
+      if (ev?.evCode === 'ANNULATION_REPONSE_REJETE') {
+        await Annulations.reponseRejetee(ev).catch(e => console.error('⚠️ Webhook annulation PI-SPI :', e.message));
+        continue;
+      }
+      // Fonds renvoyés à BABI (remboursement ou reversement revenu)
+      if (ev?.evCode === 'RETOUR_RECU') {
+        await Annulations.recevoirRetour(ev).catch(e => console.error('⚠️ Webhook fonds retournés PI-SPI :', e.message));
         continue;
       }
       if (!ev?.txId || !['PAIEMENT_RECU', 'RTP_REJETE'].includes(ev.evCode)) continue;
@@ -458,6 +479,7 @@ class PaymentService {
       this.verifierEnAttente().catch(e => console.error('⚠️ Vérification des paiements :', e.message));
       require('./RefundService').verifierEnCours().catch(e => console.error('⚠️ Vérification des remboursements :', e.message));
       require('../BoosterService').verifierEnAttente().catch(e => console.error('⚠️ Vérification des boosters :', e.message));
+      require('./AnnulationService').verifierEnCours().catch(e => console.error('⚠️ Vérification des annulations PI-SPI :', e.message));
     }, intervalleMs);
     this.minuterie.unref?.();
   }

@@ -10,7 +10,11 @@
  *   PISPI_PARTICIPANT_CODE code du participant (ex. CIC999), ajouté en préfixe des routes
  *   PISPI_TOKEN_URL       URL du serveur d'autorisation OAuth2
  *   PISPI_CLIENT_ID / PISPI_CLIENT_SECRET / PISPI_API_KEY
- *   PISPI_SCOPES          scopes accordés, séparés par des espaces (défaut ci-dessous)
+ *   PISPI_SCOPES          scopes accordés, séparés par des espaces (défaut ci-dessous). Ne lister que
+ *                         des scopes réellement accordés : un scope en trop fait refuser le jeton.
+ *                         Fonctions optionnelles : piz/demande_annulation_reponse.write (répondre
+ *                         aux annulations), piz/enrolement_alias.read (vérifier une adresse),
+ *                         piz/participant.read (liste des établissements)
  *   PISPI_PAYEE_ALIAS     adresse de paiement (alias SHID, UUID) du compte qui encaisse
  */
 const SCOPES_PAR_DEFAUT = [
@@ -205,6 +209,47 @@ class PiSpiClient {
   // Détail d'un paiement (dont retourStatut) par son identifiant de bout en bout
   async lirePaiement(end2endId) {
     return this.requete('GET', `/paiements/${encodeURIComponent(end2endId)}`);
+  }
+
+  /**
+   * Réponse à une demande d'annulation reçue (scope demande_annulation_reponse.write).
+   * decision true : PI-SPI renvoie automatiquement la totalité du paiement au payeur.
+   * Idempotent pour une même décision ; 403 si la décision inverse a déjà été donnée.
+   */
+  async repondreAnnulation(end2endId, decision) {
+    return this.requete('PUT', `/paiements/${encodeURIComponent(end2endId)}/annulations/reponses`, { decision: Boolean(decision) });
+  }
+
+  /** Titulaire d'une adresse de paiement (scope enrolement_alias.read) : { client: { nom, pays, categorie } } ou null. */
+  async lireAlias(cle) {
+    return this.requete('GET', `/alias/${encodeURIComponent(String(cle).trim().toLowerCase())}`);
+  }
+
+  /** Établissements raccordés à PI-SPI (scope participant.read) : [{ codeMembre, nomMembre, codeBanque?, statut }]. */
+  async listerParticipants() {
+    const reponse = await this.requete('GET', '/participants');
+    return Array.isArray(reponse?.data) ? reponse.data : [];
+  }
+
+  /**
+   * Paiement sortant en deux temps (confirmation: true) : PI-SPI vérifie le bénéficiaire et renvoie
+   * son nom (payeNom) au statut INITIE, sans envoyer l'argent. L'envoi part avec confirmerPaiement().
+   * destination : { payeAlias } | { payeIban, payeParticipant } | { payeOther, payeParticipant }.
+   */
+  async preparerPaiement({ txId, destination, montant, motif }) {
+    return this.requete('POST', '/paiements-envoyes', {
+      txId,
+      payeurAlias: this.config.payeAlias,
+      ...destination,
+      montant: Math.round(montant),
+      confirmation: true,
+      motif: String(motif).slice(0, 140),
+    });
+  }
+
+  /** decision true : envoie le paiement préparé (24 h au plus après) ; false : l'abandonne. Idempotent. */
+  async confirmerPaiement(txId, decision) {
+    return this.requete('PUT', `/paiements-envoyes/${encodeURIComponent(txId)}/confirmations`, { decision: Boolean(decision) });
   }
 }
 

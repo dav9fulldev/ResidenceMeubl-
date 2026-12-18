@@ -1942,6 +1942,257 @@ test('module financier : commission, registre en partie double, sommes dues, rev
   assert.match(await csv.text(), /PAIEMENT_CLIENT/);
 });
 
+// Notification PI-SPI signée, traitée après la réponse 204
+const webhookPiSpi = async (evenements) => {
+  const corps = JSON.stringify({ data: evenements, meta: { total: evenements.length } });
+  const signature = crypto.createHmac('sha256', 'secret-webhook-test').update(corps).digest('hex');
+  const res = await fetch(`${baseUrl}/api/paiements/pispi/webhook`, { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Signature': signature }, body: corps });
+  assert.equal(res.status, 204);
+  await new Promise(r => setTimeout(r, 150));
+};
+
+test('PI-SPI : demande d\'annulation (7 jours, décision de l\'admin, retour suivi) et remboursement revenu', async (t) => {
+  configurerPiSpi(t, { PAIEMENT_MODE: 'pispi' });
+  const Finance = require('../services/finance');
+  const Annulations = require('../services/paiement/AnnulationService');
+  const RefundService = require('../services/paiement/RefundService');
+  const es = ReservationService.emailService;
+  const alertes = [];
+  for (const [nom, fn] of [['sendAlerteFinance', async (sujet) => { alertes.push(sujet); }], ['sendRemboursementEffectue', async () => {}]]) {
+    const original = es[nom];
+    es[nom] = fn;
+    t.after(() => { es[nom] = original; });
+  }
+  const headersAdmin = await connexionAdmin();
+  const acomptePaye = async (j, e2e, extra = {}) => {
+    const { id } = await reservationConfirmee(1, j, j + 3, `annul${j}@example.com`);
+    await api(`/api/reservations/${id}/status`, { method: 'PUT', headers: headersAdmin, body: { statut: 'confirmee' } });
+    await db.collection('reservations').updateOne({ id }, { $set: { acompte: { paye: true, montant: 40500, payeLe: new Date(), txId: `TX${j}`, end2endId: e2e, methode: 'demande', ...extra } } });
+    return id;
+  };
+  const reponses = [];
+  t.mock.method(PiSpi, 'repondreAnnulation', async (e2e, decision) => { reponses.push([e2e, decision]); return decision ? { annulationStatut: 'ACCEPTE', retourStatut: 'ENVOYE' } : { annulationStatut: 'REJETE' }; });
+  t.mock.method(PiSpi, 'lirePaiement', async (e2e) => ({ end2endId: e2e, retourStatut: 'IRREVOCABLE', retourDateReponse: new Date().toISOString() }));
+
+  // 1. Demande reçue : enregistrée une fois, rattachée à la réservation, alerte, 7 jours pour répondre
+  const id1 = await acomptePaye(420, 'E2E-ANN-1');
+  const demande = { evCode: 'ANNULATION_DEMANDE', evDate: new Date().toISOString(), end2endId: 'E2E-ANN-1', montant: 40500, client: 'Awa Koné', motif: 'SVNR' };
+  await webhookPiSpi([demande]);
+  await webhookPiSpi([demande]); // rejouée
+  const a1 = await Annulations.annulations.findOne({ _id: 'E2E-ANN-1' });
+  assert.equal(a1.statut, 'a_traiter');
+  assert.equal(a1.reservationId, id1);
+  assert.equal(a1.objet, 'acompte');
+  assert.ok(Math.abs(a1.echeance - a1.recueLe - 7 * 24 * 3600 * 1000) < 1000, 'échéance à 7 jours');
+  assert.equal(alertes.filter(s => /annulation PI-SPI à traiter/.test(s)).length, 1, 'une seule alerte');
+  assert.equal(reponses.length, 0, 'aucune réponse automatique');
+
+  const vue = (await api('/api/admin/finance/pispi', { headers: headersAdmin })).body.data;
+  const ligne = vue.annulations.find(x => x.id === 'E2E-ANN-1');
+  assert.equal(ligne.motifLibelle, 'Service non rendu');
+  assert.equal(vue.reversements.actif, false, 'reversements PI-SPI désactivés par défaut');
+  const repondre = (idA, body) => api(`/api/admin/finance/pispi/annulations/${idA}`, { method: 'PUT', headers: headersAdmin, body });
+  assert.equal((await repondre('E2E-ANN-1', { decision: 'oui' })).status, 400, 'décision explicite');
+
+  // 2. Acceptée : retour de fonds intégral suivi comme un remboursement de l'acompte
+  const acc = await repondre('E2E-ANN-1', { decision: true });
+  assert.equal(acc.status, 200, JSON.stringify(acc.body));
+  assert.equal(acc.body.data.statut, 'acceptee');
+  assert.deepEqual(reponses, [['E2E-ANN-1', true]]);
+  let r1 = await db.collection('reservations').findOne({ id: id1 });
+  assert.deepEqual([r1.acompte.remboursement.statut, r1.acompte.remboursement.montant, r1.acompte.remboursement.origine], ['en_cours', 40500, 'annulation_pispi']);
+  assert.equal((await repondre('E2E-ANN-1', { decision: true })).status, 409, 'une seule réponse');
+  await webhookPiSpi([{ evCode: 'RETOUR_ENVOYE', evDate: new Date().toISOString(), end2endId: 'E2E-ANN-1', montant: 40500 }]);
+  r1 = await db.collection('reservations').findOne({ id: id1 });
+  assert.equal(r1.acompte.remboursement.statut, 'rembourse');
+  assert.ok(await Finance.Ledger.transactions.findOne({ cle: `REMBOURSEMENT:acompte:${id1}` }), 'remboursement comptabilisé');
+  assert.equal((await Annulations.annulations.findOne({ _id: 'E2E-ANN-1' })).retour.statut, 'IRREVOCABLE');
+
+  // 3. Paiement déjà remboursé : accepter le rembourserait deux fois → refus obligatoire ; réponse rejetée → on répond à nouveau
+  await acomptePaye(440, 'E2E-ANN-2', { remboursement: { statut: 'rembourse', montant: 40500 } });
+  await webhookPiSpi([{ ...demande, end2endId: 'E2E-ANN-2', motif: 'DUPL' }]);
+  const double = await repondre('E2E-ANN-2', { decision: true });
+  assert.equal(double.status, 409);
+  assert.match(double.body.message, /deux fois/);
+  assert.equal((await repondre('E2E-ANN-2', { decision: false })).body.data.statut, 'refusee');
+  assert.deepEqual(reponses.at(-1), ['E2E-ANN-2', false]);
+  await webhookPiSpi([{ evCode: 'ANNULATION_REPONSE_REJETE', evDate: new Date().toISOString(), end2endId: 'E2E-ANN-2', montant: 40500 }]);
+  assert.equal((await Annulations.annulations.findOne({ _id: 'E2E-ANN-2' })).statut, 'reponse_rejetee');
+  assert.equal((await repondre('E2E-ANN-2', { decision: false })).status, 200);
+
+  // 4. Rappel 48 h avant l'échéance, une seule fois ; paiement inconnu : signalé, sans réservation
+  await webhookPiSpi([{ ...demande, end2endId: 'E2E-INCONNU', motif: 'FRAD' }]);
+  assert.equal((await Annulations.annulations.findOne({ _id: 'E2E-INCONNU' })).reservationId, null);
+  await Annulations.annulations.updateOne({ _id: 'E2E-INCONNU' }, { $set: { echeance: new Date(Date.now() + 24 * 3600 * 1000) } });
+  await Annulations.verifierEnCours({ forcer: true });
+  await Annulations.verifierEnCours({ forcer: true });
+  assert.equal(alertes.filter(s => /Rappel/.test(s)).length, 1);
+
+  // 5. Remboursement partiel renvoyé par la banque du voyageur : de nouveau à rembourser, trop-perçu au registre
+  const id3 = await acomptePaye(460, 'E2E-ANN-3', { remboursement: { statut: 'rembourse', methode: 'paiement', txId: 'RMBTEST3', reference: 'E2E-RMB-3', montant: 20000 } });
+  const retour = { evCode: 'RETOUR_RECU', evDate: new Date().toISOString(), end2endId: 'E2E-RMB-3', txId: 'RMBTEST3', montant: 20000, motif: 'AC07' };
+  await webhookPiSpi([retour]);
+  await webhookPiSpi([retour]);
+  let r3 = await db.collection('reservations').findOne({ id: id3 });
+  assert.equal(r3.acompte.remboursement.statut, 'a_rembourser');
+  assert.match(r3.acompte.remboursement.raison, /compte clôturé/);
+  assert.equal(await Finance.Ledger.transactions.countDocuments({ cle: 'RETOUR_RECU:E2E-RMB-3' }), 1);
+  const lignesRetour = await Finance.Ledger.ecritures.find({ reservationId: id3, type: 'FONDS_RETOURNES' }).toArray();
+  assert.deepEqual(lignesRetour.map(e => [e.compte, e.sens, e.montant]).sort(), [['FONDS_PRESTATAIRE', 'DEBIT', 20000], ['TROP_PERCU_CLIENT', 'CREDIT', 20000]]);
+  assert.equal((await api('/api/admin/finance/pispi', { headers: headersAdmin })).body.data.retours.find(x => x.id === 'E2E-RMB-3').lien.reservationId, id3);
+  // Remboursé à nouveau : le trop-perçu est soldé, sans second remboursement au registre
+  await RefundService.majRemboursement(id3, { statut: 'rembourse', le: new Date(), reference: 'MANUEL' });
+  assert.ok(await Finance.Ledger.transactions.findOne({ cle: 'RESTITUTION:E2E-RMB-3' }));
+  assert.equal(await Finance.Ledger.transactions.countDocuments({ cle: `REMBOURSEMENT:acompte:${id3}` }), 0);
+  r3 = await db.collection('reservations').findOne({ id: id3 });
+  assert.equal(r3.acompte.remboursement.statut, 'rembourse');
+});
+
+test('PI-SPI : coordonnées des partenaires vérifiées et reversement envoyé par PI-SPI après lecture du titulaire', async (t) => {
+  configurerPiSpi(t, { PAIEMENT_MODE: 'simulation', ACOMPTE_POURCENTAGE: '30', PISPI_REVERSEMENTS: 'actif', PISPI_PARTICIPANT_CODE: 'CIC999' });
+  const Finance = require('../services/finance');
+  const V = Finance.PiSpiVersements;
+  V.viderCache();
+  t.after(() => V.viderCache());
+  const es = ReservationService.emailService;
+  const alertes = [];
+  for (const nom of ['sendBienvenueEntreprise', 'sendNouvelleEntrepriseAdmin', 'sendStatutEntreprise', 'sendAcompteRecu', 'sendAcompteRecuAdmin', 'sendAlerteFinance']) {
+    const original = es[nom];
+    es[nom] = async (sujet) => { if (nom === 'sendAlerteFinance') alertes.push(sujet); };
+    t.after(() => { es[nom] = original; });
+  }
+  const headersAdmin = await connexionAdmin();
+  const ALIAS_PARTENAIRE = '7a0a1377-2d40-4d4a-a646-9b6a72c7aa7b';
+  t.mock.method(PiSpi, 'listerParticipants', async () => [
+    { codeMembre: 'CIE042', nomMembre: 'Orange Money CI', statut: 'ENBL' },
+    { codeMembre: 'CIB015', nomMembre: 'Banque Test CI', codeBanque: 'CI015', statut: 'ENBL' },
+    { codeMembre: 'CIX001', nomMembre: 'Établissement désactivé', statut: 'DSBL' },
+  ]);
+  t.mock.method(PiSpi, 'lireAlias', async (cle) => (cle === ALIAS_PARTENAIRE ? { client: { nom: 'LAGUNE PISPI SARL', pays: 'CI', categorie: 'B' }, alias: { cle } } : null));
+
+  // Entreprise, résidence, un acompte payé (simulation) devenu versable
+  const mdp = randomBytes(9).toString('hex');
+  const ins = await api('/api/entreprises/inscription', { method: 'POST', body: { entreprise: 'Lagune PiSpi', prenom: 'Kofi', nom: 'Test', email: 'pispi@lagune-test.ci', telephone: '+225 07 00 00 00 78', motDePasse: mdp } });
+  const entId = ins.body.data.entreprise.id;
+  const g = await verifierEmailPartenaire('pispi@lagune-test.ci');
+  await api(`/api/admin/plateforme/entreprises/${entId}/statut`, { method: 'PUT', headers: headersAdmin, body: { statut: 'validee' } });
+  const resid = await api('/api/admin/residences', { method: 'POST', headers: g, body: { nom: 'Villa PiSpi', reference: 'VP-1', typeAppartement: 'Villa', localisation: 'Rue B', ville: 'Abidjan', quartier: 'Marcory', prix: 50000, nombreChambres: 2, capacite: 4 } });
+  await db.collection('residences').updateOne({ id: resid.body.data.id }, { $set: { statutVerification: 'verifiee' } });
+  const payer = async (email, j1) => {
+    const c = await api('/api/reservations', { method: 'POST', body: nouvelleReservation({ residenceId: resid.body.data.id, email, dateArrivee: jourDansNJours(j1), dateDepart: jourDansNJours(j1 + 3), nombrePersonnes: 2 }) });
+    const id = c.body.data.id;
+    await api(`/api/reservations/${id}/status`, { method: 'PUT', headers: g, body: { statut: 'confirmee' } });
+    const hc = { Authorization: `Bearer ${(await api('/api/client/acces', { method: 'POST', body: { email, reference: id } })).body.data.token}` };
+    const { txId } = (await api(`/api/client/reservations/${id}/acompte`, { method: 'POST', headers: hc, body: { methode: 'qr' } })).body.data;
+    await api(`/api/client/reservations/${id}/acompte/${txId}/simuler`, { method: 'POST', headers: hc });
+    await Finance.dettes.updateMany({ entrepriseId: entId }, { $set: { eligibleLe: new Date(Date.now() - 1000) } });
+    return id;
+  };
+  await payer('pispi1@lagune-test.ci', 500);
+  const du = 45000 - 3600; // acompte 30 % de 150 000, commission 8 %
+
+  // B. Établissements de la liste officielle (actifs seulement) ; adresse PI-SPI contrôlée
+  const participants = (await api('/api/admin/revenus/participants', { headers: g })).body.data;
+  assert.deepEqual(participants.map(p => p.code), ['CIB015', 'CIE042']);
+  const benef = (body) => api('/api/admin/revenus/beneficiaire', { method: 'PUT', headers: g, body });
+  const inconnue = await benef({ type: 'pispi', beneficiaire: 'Lagune PiSpi', destination: '11111111-2222-4333-8444-555555555555' });
+  assert.equal(inconnue.status, 400);
+  assert.match(inconnue.body.message, /inconnue/);
+  assert.equal((await benef({ type: 'mobile_money', participant: 'ZZZ999', beneficiaire: 'Kofi Test', destination: '0700000078' })).status, 400, 'établissement hors liste');
+  const ok = await benef({ type: 'pispi', beneficiaire: 'Lagune Pispi SARL', destination: ALIAS_PARTENAIRE.toUpperCase() });
+  assert.equal(ok.status, 200, JSON.stringify(ok.body));
+  assert.equal(ok.body.data.beneficiaire.titulairePiSpi, 'LAGUNE PISPI SARL');
+  const ligneEnt = (await api('/api/admin/finance/entreprises', { headers: headersAdmin })).body.data.find(e => e.id === entId);
+  assert.deepEqual([ligneEnt.beneficiaire.controle.nom, ligneEnt.beneficiaire.controle.categorie, ligneEnt.beneficiaire.controle.concordant], ['LAGUNE PISPI SARL', 'B', true]);
+  await api(`/api/admin/finance/beneficiaires/${entId}`, { method: 'PUT', headers: headersAdmin, body: { valide: true } });
+
+  // A. Reversement : préparation (nom du titulaire lu chez PI-SPI, aucun argent envoyé), puis envoi confirmé
+  const nouveau = async () => {
+    const po = await api('/api/admin/finance/reversements', { method: 'POST', headers: headersAdmin, body: { entrepriseId: entId } });
+    assert.equal(po.status, 201, JSON.stringify(po.body));
+    const agir = (body) => api(`/api/admin/finance/reversements/${po.body.data.id}`, { method: 'PUT', headers: headersAdmin, body });
+    assert.equal((await agir({ action: 'approuver' })).status, 200);
+    return { ...po.body.data, agir };
+  };
+  const p1 = await nouveau();
+  assert.equal(p1.montant, du);
+  const preparations = [];
+  t.mock.method(PiSpi, 'preparerPaiement', async (a) => { preparations.push(a); return { txId: a.txId, statut: 'INITIE', confirmation: true, payeNom: 'LAGUNE PISPI SARL', payePays: 'CI', end2endId: `E2E-${a.txId}`, dateDemande: new Date().toISOString() }; });
+  const prep = await p1.agir({ action: 'preparer_pispi' });
+  assert.equal(prep.status, 200, JSON.stringify(prep.body));
+  assert.deepEqual([prep.body.data.statut, prep.body.data.pispi.statut, prep.body.data.pispi.payeNom, prep.body.data.pispi.concordant], ['APPROUVE', 'INITIE', 'LAGUNE PISPI SARL', true]);
+  assert.deepEqual(preparations[0].destination, { payeAlias: ALIAS_PARTENAIRE });
+  assert.equal(preparations[0].montant, du);
+  assert.equal(preparations[0].txId, `${p1.reference}-1`);
+  assert.equal((await p1.agir({ action: 'preparer_pispi' })).status, 409, 'une seule préparation à la fois');
+  assert.equal((await p1.agir({ action: 'executer', referenceExterne: 'MANUEL-1', source: 'autre' })).status, 409, 'pas de virement manuel en parallèle');
+  assert.equal(await Finance.Ledger.transactions.countDocuments({ cle: `REVERSEMENT:${p1.id}` }), 0, 'rien au registre avant l\'envoi');
+
+  t.mock.method(PiSpi, 'confirmerPaiement', async (txId, decision) => ({ txId, statut: decision ? 'ENVOYE' : 'ANNULE', end2endId: `E2E-${txId}` }));
+  const envoi = await p1.agir({ action: 'envoyer_pispi' });
+  assert.equal(envoi.status, 200, JSON.stringify(envoi.body));
+  assert.deepEqual([envoi.body.data.statut, envoi.body.data.source, envoi.body.data.referenceExterne], ['EXECUTE', 'pispi', `E2E-${p1.reference}-1`]);
+  const txRev = await Finance.Ledger.transactions.findOne({ cle: `REVERSEMENT:${p1.id}` });
+  assert.ok(txRev);
+  assert.equal((await Finance.Ledger.ecritures.findOne({ transactionId: txRev._id, compte: 'FONDS_PRESTATAIRE' })).fournisseur, 'pispi');
+  assert.equal((await p1.agir({ action: 'confirmer' })).status, 409, 'confirmé par PI-SPI, pas à la main');
+  assert.equal((await api('/api/admin/revenus', { headers: g })).body.data.versable, 0);
+
+  // Irrévocable (notification) → confirmé sans preuve à joindre
+  t.mock.method(PiSpi, 'lirePaiementEnvoye', async (txId) => ({ txId, statut: 'IRREVOCABLE', end2endId: `E2E-${txId}`, dateIrrevocabilite: new Date().toISOString() }));
+  await webhookPiSpi([{ evCode: 'PAIEMENT_ENVOYE', evDate: new Date().toISOString(), txId: `${p1.reference}-1`, end2endId: `E2E-${p1.reference}-1`, montant: du }]);
+  let doc1 = await Finance.reversement(p1.id);
+  assert.deepEqual([doc1.statut, doc1.confirmePar, doc1.pispi.statut], ['CONFIRME', 'pispi', 'IRREVOCABLE']);
+
+  // Fonds renvoyés plus tard (compte clôturé) : contre-passé une fois, de nouveau dû, coordonnées à revérifier
+  const retour = { evCode: 'RETOUR_RECU', evDate: new Date().toISOString(), end2endId: `E2E-${p1.reference}-1`, montant: du, motif: 'AC07' };
+  await webhookPiSpi([retour]);
+  await webhookPiSpi([retour]);
+  doc1 = await Finance.reversement(p1.id);
+  assert.deepEqual([doc1.statut, doc1.pispi.statut], ['ECHEC', 'RETOURNE']);
+  assert.match(doc1.motif, /clôturé/);
+  assert.equal(await Finance.Ledger.transactions.countDocuments({ cle: `CONTRE:${txRev._id}` }), 1);
+  assert.equal((await Finance.beneficiaire(entId)).statut, 'a_verifier');
+  assert.equal((await api('/api/admin/revenus', { headers: g })).body.data.versable, du, 'de nouveau dû');
+  assert.ok(alertes.some(s => /Fonds renvoyés/.test(s)));
+
+  // Réponse perdue à l'envoi : l'état est relu chez PI-SPI ; rejet ensuite → échec contre-passé
+  await api(`/api/admin/finance/beneficiaires/${entId}`, { method: 'PUT', headers: headersAdmin, body: { valide: true } });
+  const p2 = await nouveau();
+  await p2.agir({ action: 'preparer_pispi' });
+  PiSpi.confirmerPaiement.mock.mockImplementation(async () => { throw new Error('délai dépassé'); });
+  PiSpi.lirePaiementEnvoye.mock.mockImplementation(async (txId) => ({ txId, statut: 'ENVOYE', end2endId: `E2E-${txId}` }));
+  assert.equal((await p2.agir({ action: 'envoyer_pispi' })).body.data.statut, 'EXECUTE');
+  PiSpi.lirePaiementEnvoye.mock.mockImplementation(async (txId) => ({ txId, statut: 'REJETE', statutRaison: 'AC06', end2endId: `E2E-${txId}` }));
+  await V.suivreEnCours();
+  const doc2 = await Finance.reversement(p2.id);
+  assert.equal(doc2.statut, 'ECHEC');
+  assert.match(doc2.motif, /bloqué/);
+  assert.equal((await api('/api/admin/revenus', { headers: g })).body.data.versable, du);
+
+  // Abandon après lecture du nom : rien n'est envoyé, le virement manuel redevient possible
+  PiSpi.confirmerPaiement.mock.mockImplementation(async (txId, decision) => ({ txId, statut: decision ? 'ENVOYE' : 'ANNULE' }));
+  const p3 = await nouveau();
+  await p3.agir({ action: 'preparer_pispi' });
+  const abandon = await p3.agir({ action: 'abandonner_pispi' });
+  assert.equal(abandon.body.data.pispi.statut, 'ANNULE');
+  assert.deepEqual(PiSpi.confirmerPaiement.mock.calls.at(-1).arguments, [`${p3.reference}-1`, false]);
+  // Désactivé : pas d'envoi PI-SPI
+  delete process.env.PISPI_REVERSEMENTS;
+  assert.equal((await p3.agir({ action: 'preparer_pispi' })).status, 409);
+  assert.equal((await p3.agir({ action: 'executer', referenceExterne: 'MANUEL-3', source: 'autre' })).status, 200);
+
+  // Destinations et plafonds
+  assert.deepEqual(V.destination({ type: 'mobile_money', destination: '07 00 00 00 78', participant: { code: 'CIE042' } }), { payeOther: '+2250700000078', payeParticipant: 'CIE042' });
+  assert.deepEqual(V.destination({ type: 'virement', destination: 'CI93 CI01 5010 1307 4300 2901 8', participant: { code: 'CIB015', banque: true } }), { payeIban: 'CI93CI0150101307430029018', payeParticipant: 'CIB015' });
+  assert.throws(() => V.destination({ type: 'mobile_money', destination: '0700000078', participant: { code: 'CIC999' } }), /même établissement/);
+  assert.throws(() => V.destination({ type: 'mobile_money', destination: '0700000078' }), /établissement PI-SPI/);
+  assert.equal(V.plafond({ controle: { categorie: 'P' } }), 10000000);
+  assert.equal(V.plafond({ controle: { categorie: 'B' } }), 100000000);
+  assert.equal(V.nomsConcordants('KOUAMÉ Gestion SARL', 'Kouame gestion'), true);
+  assert.equal(V.nomsConcordants('Awa Koné', 'Lagune Immobilier'), false);
+});
+
 // Doit rester le dernier test : il confie les résidences de la plateforme à une entreprise interne
 test('super admin : vue d\'ensemble de la plateforme, transfert des résidences à « BABI RESIDENCE Gestion », champs des entreprises', async () => {
   const headersAdmin = await connexionAdmin();
