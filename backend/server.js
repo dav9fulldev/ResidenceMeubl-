@@ -297,8 +297,10 @@ app.use((error, req, res, _next) => {
   });
 });
 
-// ✅ Port dynamique
+// ✅ Port dynamique, écouté sur 0.0.0.0 (toutes les interfaces IPv4) : Render cherche le port
+// ouvert en IPv4 (voir render.com/docs/web-services#port-binding)
 const PORT = process.env.PORT || 5001;
+const HOST = '0.0.0.0';
 
 // ✅ Démarrer le serveur (sauf quand le fichier est importé par les tests)
 if (require.main === module) {
@@ -324,9 +326,9 @@ if (require.main === module) {
       } else {
         console.log('🔎 Recherche intelligente : mode mots-clés (VOYAGE_API_KEY non définie)');
       }
-      app.listen(PORT, () => {
+      app.listen(PORT, HOST, () => {
         console.log('🏠 BABI RESIDENCE API');
-        console.log(`🚀 Serveur démarré sur http://localhost:${PORT}`);
+        console.log(`🚀 Serveur démarré sur http://${HOST}:${PORT}`);
         console.log(process.env.BREVO_API_KEY
           ? `📧 Emails : API Brevo (expéditeur ${process.env.EMAIL_FROM || process.env.EMAIL_USER || '❌ non défini'})`
           : `📧 Emails : SMTP Gmail ${process.env.EMAIL_USER ? '✅' : '❌'} (bloqué sur Render gratuit : utiliser BREVO_API_KEY)`);
