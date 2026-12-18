@@ -64,7 +64,7 @@ kubectl -n babi-residence rollout restart deploy/residence-api
 kubectl -n babi-residence rollout status deploy/residence-api
 ```
 
-## Apprendre : Ingress, mise à jour sans coupure, autoscaler
+## Apprendre : Ingress, mise à jour sans coupure, autoscaler, ReplicaSets
 
 À faire dans l'ordre, une fois le site déployé (étapes 1 à 3).
 
@@ -205,10 +205,12 @@ kubectl -n babi-residence get pods -l app=residence-api -w
 
 # Terminal B : 4 boucles de requêtes depuis l'intérieur du cluster
 kubectl -n babi-residence run charge --rm -it --image=busybox --restart=Never -- \
-  sh -c 'for i in 1 2 3 4; do (while true; do wget -q -O /dev/null http://residence-api:5001/health; done) & done; wait'
+  sh -c 'for i in 1 2 3 4; do (while true; do wget -q -O /dev/null http://residence-api:5001/health; usleep 2000; done) & done; wait'
 ```
 
 En une à deux minutes : le CPU dépasse 50 %, `REPLICAS` passe à 2, 3, 4. Arrêtez la charge (Ctrl+C dans le terminal B) : une minute plus tard, retour à 1 pod.
+
+> **`wget: Cannot assign requested address` en rafale ?** Sans le `usleep 2000` (2 ms de pause), le pod `charge` ouvre des connexions si vite qu'il épuise ses ports locaux : chaque port fermé reste bloqué une minute environ. Ce n'est pas l'API qui flanche. `pod terminated (Error)` après Ctrl+C est normal.
 
 ```bash
 # section Events : chaque décision expliquée
@@ -219,6 +221,147 @@ kubectl -n babi-residence describe hpa residence-api
 - Sans `resources.requests.cpu`, le HPA ne peut rien calculer (il affiche `<unknown>`).
 - Ne faites pas `kubectl scale` sur un Deployment piloté par un HPA : il reprend la main.
 - La base MongoDB ne se multiplie pas ainsi : une base a besoin d'un replica set ou d'un service géré (Atlas).
+
+---
+
+### Leçon 4 : manipuler les ReplicaSets
+
+**L'idée.** On ne crée presque jamais un ReplicaSet à la main : c'est le Deployment qui les fabrique.
+
+```
+Deployment residence-web             « je veux N pods avec telle image »
+   └─ ReplicaSet residence-web-5d66b99649     une version du modèle de pod
+        ├─ pod residence-web-5d66b99649-abcde
+        └─ pod residence-web-5d66b99649-fghij
+```
+
+- **ReplicaSet** : garde en vie le bon nombre de pods identiques, rien de plus. Il reconnaît « ses » pods à leurs **étiquettes** (`app=residence-web`).
+- **Deployment** : gère les versions. Chaque nouvelle image crée un nouveau ReplicaSet ; le rolling update (leçon 2) fait glisser les pods de l'ancien vers le nouveau.
+
+Travaillez sur le **site** (`residence-web`) : l'API est pilotée par le HPA (leçon 3), qui annulerait vos changements. Gardez une surveillance ouverte tout au long de la leçon (terminal A) :
+
+```bash
+kubectl -n babi-residence get pods -l app=residence-web -w
+```
+
+#### 1. Voir la hiérarchie
+
+```bash
+kubectl -n babi-residence get deploy,rs,pods -l app=residence-web
+kubectl -n babi-residence get rs -l app=residence-web -o wide
+```
+
+Le nom de chaque pod commence par celui de son ReplicaSet. Le suffixe (`5d66b99649`) est le `pod-template-hash`, l'empreinte du modèle de pod : même modèle, même empreinte. Retenez le nom du ReplicaSet actif (celui dont `DESIRED` n'est pas 0) pour la suite :
+
+```bash
+RS=residence-web-5d66b99649
+kubectl -n babi-residence describe rs $RS
+```
+
+Ligne `Controlled By: Deployment/residence-web` : le propriétaire. Section Events : chaque pod créé.
+
+#### 2. Supprimer un pod : il revient tout seul
+
+```bash
+POD=$(kubectl -n babi-residence get pods -l app=residence-web -o jsonpath='{.items[0].metadata.name}')
+kubectl -n babi-residence delete pod $POD
+```
+
+Terminal A : un nouveau pod (nouveau nom) apparaît aussitôt. Le ReplicaSet compare sans cesse « prévu » et « existant » et corrige l'écart : c'est la **boucle de réconciliation**, le cœur de Kubernetes.
+
+Plus brutal, tous les pods d'un coup :
+
+```bash
+kubectl -n babi-residence delete pods -l app=residence-web
+```
+
+Ils reviennent tous. Pendant quelques secondes le site ne répond plus : contrairement au rolling update, rien n'attend que les nouveaux soient prêts.
+
+#### 3. Supprimer le ReplicaSet : il revient aussi
+
+```bash
+kubectl -n babi-residence delete rs $RS
+kubectl -n babi-residence get rs -l app=residence-web
+```
+
+Ses pods disparaissent avec lui, puis le Deployment recrée un ReplicaSet **du même nom** (même modèle, même empreinte) et ses pods.
+
+#### 4. Qui commande ? Changer le nombre de pods
+
+Directement sur le ReplicaSet :
+
+```bash
+kubectl -n babi-residence scale rs/$RS --replicas=5
+kubectl -n babi-residence get rs -l app=residence-web
+```
+
+Quelques pods démarrent puis s'arrêtent aussitôt : le Deployment remet son ReplicaSet au nombre qu'il a décidé. La bonne manière :
+
+```bash
+kubectl -n babi-residence scale deploy/residence-web --replicas=4
+kubectl -n babi-residence get deploy,rs -l app=residence-web
+```
+
+Le fichier reste la référence : le prochain `kubectl apply -k k8s` remet le nombre écrit dans [web.yaml](web.yaml) (`replicas`).
+
+#### 5. Mettre un pod en quarantaine
+
+Changez l'étiquette d'un pod :
+
+```bash
+POD=$(kubectl -n babi-residence get pods -l app=residence-web -o jsonpath='{.items[0].metadata.name}')
+kubectl -n babi-residence label pod $POD app=quarantaine --overwrite
+kubectl -n babi-residence get pods --show-labels
+```
+
+- Le ReplicaSet ne le reconnaît plus et crée un remplaçant pour garder le compte.
+- Le Service ne lui envoie plus de trafic (il choisit aussi les pods par `app=residence-web`).
+- Le pod tourne toujours : on peut l'examiner tranquillement, sans gêner les visiteurs.
+
+```bash
+kubectl -n babi-residence exec -it $POD -- sh
+```
+
+Dans le pod : `ls /usr/share/nginx/html`, `cat /etc/nginx/conf.d/default.conf`, puis `exit`. Ensuite :
+
+```bash
+kubectl -n babi-residence delete pod $POD
+```
+
+C'est la technique pour garder un pod malade sous la main sans qu'il serve le site.
+
+#### 6. Les anciens ReplicaSets sont l'historique
+
+Après la leçon 2 (images `v2`, `v3`…) :
+
+```bash
+kubectl -n babi-residence get rs -l app=residence-web -o wide
+kubectl -n babi-residence rollout history deploy/residence-web
+```
+
+Une révision = un ReplicaSet conservé avec 0 pod (colonne `IMAGES` : la version qu'il porte). `rollout undo` remet simplement des pods dans l'ancien. Le Deployment en garde 10 (`revisionHistoryLimit`).
+
+#### 7. Supprimer le Deployment sans ses pods
+
+```bash
+kubectl -n babi-residence delete deploy residence-web --cascade=orphan
+kubectl -n babi-residence get deploy,rs,pods -l app=residence-web
+```
+
+Plus de Deployment, mais le ReplicaSet et les pods sont toujours là, orphelins : le site marche encore. Recréez le Deployment :
+
+```bash
+kubectl apply -k k8s
+kubectl -n babi-residence describe rs $RS
+```
+
+Il **adopte** le ReplicaSet existant (même empreinte) : `Controlled By` réapparaît, aucun pod n'est recréé. Sans `--cascade=orphan`, supprimer un Deployment supprime tout ce qu'il possède.
+
+#### À retenir
+- Pod → ReplicaSet → Deployment : chacun surveille le niveau du dessous et corrige les écarts.
+- On agit sur le **Deployment** (ou mieux, sur le fichier) ; jamais directement sur un ReplicaSet.
+- Les étiquettes font le lien : un pod qui perd la sienne sort du ReplicaSet et du Service.
+- Un pod tout seul (`kubectl run`, comme `charge` en leçon 3) n'a pas de ReplicaSet : supprimé, il ne revient pas.
 
 ---
 
