@@ -12,6 +12,11 @@ navigateur ──► localhost:30080 ──► residence-web (nginx, 2 pods)
 - Aucune clé réelle : paiements en **simulation**, pas d'email, pas de Voyage AI.
 - La base est vide au départ : créez une entreprise depuis le site, ou connectez-vous en administrateur.
 
+> **zsh (Terminal de macOS)** : par défaut, un `#` tapé ou collé n'est pas un commentaire, il est passé à la commande. Une fois pour toutes :
+> ```bash
+> echo 'setopt interactivecomments' >> ~/.zshrc && source ~/.zshrc
+> ```
+
 ## 1. Construire les images
 
 ```bash
@@ -41,7 +46,8 @@ kubectl -n babi-residence get secret residence-secrets -o jsonpath='{.data.ADMIN
 
 ```bash
 kubectl apply -k k8s
-kubectl -n babi-residence get pods -w      # attendre 1/1 Running partout (Ctrl+C)
+# attendre 1/1 Running partout (Ctrl+C)
+kubectl -n babi-residence get pods -w
 ```
 
 Site : http://localhost:30080 · administration : http://localhost:30080/admin
@@ -50,7 +56,8 @@ Site : http://localhost:30080 · administration : http://localhost:30080/admin
 
 ```bash
 kubectl -n babi-residence get all
-kubectl -n babi-residence logs deploy/residence-api -f     # journaux de l'API
+# journaux de l'API
+kubectl -n babi-residence logs deploy/residence-api -f
 kubectl -n babi-residence scale deploy/residence-web --replicas=3
 # Après une modification du code : reconstruire l'image puis
 kubectl -n babi-residence rollout restart deploy/residence-api
@@ -87,7 +94,8 @@ kubectl -n traefik get pods,svc
 Le service `traefik` est de type **LoadBalancer** : Docker Desktop le publie sur `localhost`, ports 80 et 443 (colonne `EXTERNAL-IP` = `localhost`).
 
 ```bash
-kubectl get ingressclass       # « traefik » : le nom à mettre dans l'Ingress
+# « traefik » : le nom à mettre dans l'Ingress
+kubectl get ingressclass
 ```
 
 #### 3. Créer la règle
@@ -95,7 +103,8 @@ kubectl get ingressclass       # « traefik » : le nom à mettre dans l'Ingress
 Lisez d'abord [extras/ingress.yaml](extras/ingress.yaml) : hôte `babi.localhost`, chemin `/`, service `residence-web` port 80.
 
 ```bash
-kubectl apply -k k8s                       # FRONTEND_URL accepte maintenant babi.localhost
+# FRONTEND_URL accepte maintenant babi.localhost
+kubectl apply -k k8s
 kubectl apply -f k8s/extras/ingress.yaml
 kubectl -n babi-residence get ingress
 kubectl -n babi-residence describe ingress residence
@@ -142,11 +151,14 @@ kubectl -n babi-residence rollout status deploy/residence-web
 
 Terminal A : les nouveaux pods apparaissent, les anciens disparaissent un par un. Terminal B : que des `200`. Rechargez la page : le nouveau titre.
 
+> **Un `504` au milieu des `200` ?** Kubernetes arrête l'ancien pod *en même temps* qu'il le retire du Service ; pendant une fraction de seconde, Traefik peut encore lui envoyer une requête. Le remède est dans [web.yaml](web.yaml) et [api.yaml](api.yaml) : `lifecycle.preStop` attend 5 secondes avant l'arrêt, le temps que plus personne n'envoie de trafic au pod.
+
 #### 4. Historique et retour en arrière
 
 ```bash
 kubectl -n babi-residence rollout history deploy/residence-web
-kubectl -n babi-residence rollout undo deploy/residence-web     # retour à la version précédente, sans coupure aussi
+# retour à la version précédente, sans coupure aussi
+kubectl -n babi-residence rollout undo deploy/residence-web
 ```
 
 > Une étiquette différente à chaque version (`v2`, `v3`…) rend chaque déploiement traçable. Avec toujours `:local`, il faut `kubectl rollout restart`, et l'historique ne dit plus quelle version tourne.
@@ -169,7 +181,8 @@ kubectl apply -f https://github.com/kubernetes-sigs/metrics-server/releases/late
 kubectl -n kube-system patch deployment metrics-server --type=json \
   -p '[{"op":"add","path":"/spec/template/spec/containers/0/args/-","value":"--kubelet-insecure-tls"}]'
 kubectl -n kube-system rollout status deploy/metrics-server
-kubectl top nodes        # au bout d'environ une minute
+# au bout d'environ une minute
+kubectl top nodes
 kubectl -n babi-residence top pods
 ```
 
@@ -177,14 +190,18 @@ kubectl -n babi-residence top pods
 
 ```bash
 kubectl apply -f k8s/extras/hpa.yaml
-kubectl -n babi-residence get hpa      # TARGETS : cpu: 2%/50% (par exemple)
+# TARGETS : cpu: 2%/50% (par exemple)
+kubectl -n babi-residence get hpa
 ```
 
 #### 3. Charger l'API
 
 ```bash
-# Terminal A : l'autoscaler et les pods
-kubectl -n babi-residence get hpa,pods -l app=residence-api -w
+# Terminal A : l'autoscaler (une seule sorte de ressource par -w)
+kubectl -n babi-residence get hpa residence-api -w
+
+# Terminal C : les pods de l'API
+kubectl -n babi-residence get pods -l app=residence-api -w
 
 # Terminal B : 4 boucles de requêtes depuis l'intérieur du cluster
 kubectl -n babi-residence run charge --rm -it --image=busybox --restart=Never -- \
@@ -194,7 +211,8 @@ kubectl -n babi-residence run charge --rm -it --image=busybox --restart=Never --
 En une à deux minutes : le CPU dépasse 50 %, `REPLICAS` passe à 2, 3, 4. Arrêtez la charge (Ctrl+C dans le terminal B) : une minute plus tard, retour à 1 pod.
 
 ```bash
-kubectl -n babi-residence describe hpa residence-api    # section Events : chaque décision expliquée
+# section Events : chaque décision expliquée
+kubectl -n babi-residence describe hpa residence-api
 ```
 
 #### À retenir
@@ -207,7 +225,8 @@ kubectl -n babi-residence describe hpa residence-api    # section Events : chaqu
 ## Tout supprimer
 
 ```bash
-kubectl delete namespace babi-residence    # supprime aussi la base locale
+# supprime aussi la base locale
+kubectl delete namespace babi-residence
 # Si vous avez suivi les leçons :
 helm uninstall traefik -n traefik && kubectl delete namespace traefik
 kubectl delete -f https://github.com/kubernetes-sigs/metrics-server/releases/latest/download/components.yaml
