@@ -50,7 +50,7 @@ jobs:
       - uses: actions/setup-node@v7
         if: steps.secrets.outputs.pret == 'oui'
         with:
-          node-version: 22
+          node-version: 24
           cache: npm
           cache-dependency-path: backend/package-lock.json
 
