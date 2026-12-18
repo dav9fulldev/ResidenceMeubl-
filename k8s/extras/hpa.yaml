@@ -1,4 +1,4 @@
-# Leçon 3 : de 1 à 4 pods d'API selon la charge (metrics-server requis, voir k8s/APPRENDRE.md).
+# Leçon 3 : de 1 à 4 pods d'API selon la charge (metrics-server requis, voir k8s/README.md).
 # Cible : 50 % du CPU demandé par pod (requests.cpu = 100m dans api.yaml).
 apiVersion: autoscaling/v2
 kind: HorizontalPodAutoscaler
