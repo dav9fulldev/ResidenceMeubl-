@@ -1,7 +1,7 @@
 const express = require('express');
 const router = express.Router();
 const ReservationService = require('../services/ReservationService');
-const rateLimit = require('express-rate-limit');
+const { rateLimit } = require('express-rate-limit');
 const { cleLimite } = require('../middleware/clientIp');
 const requireAdmin = require('../middleware/requireAdmin');
 const AuthService = require('../services/AuthService');
