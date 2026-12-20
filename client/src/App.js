@@ -1,4 +1,4 @@
-import React, { Suspense, lazy } from 'react';
+import React, { Suspense, lazy, useEffect } from 'react';
 import { Analytics } from '@vercel/analytics/react';
 import { BrowserRouter as Router, Routes, Route, Outlet, Navigate, useLocation } from 'react-router-dom';
 import './App.css';
@@ -11,6 +11,8 @@ import ErrorBoundary from './components/ErrorBoundary';
 import NotFound from './pages/NotFound';
 import { FavoritesProvider } from './context/FavoritesContext';
 import { ResidencesProvider } from './context/ResidencesContext';
+import { API_BASE_URL } from './config/api';
+import { suivreArrivee } from './utils/campagne';
 
 // Pages chargées à la demande : l'accueil s'affiche sans télécharger le back-office ni le paiement
 const Residences = lazy(() => import(/* webpackChunkName: "residences" */ './pages/Residences'));
@@ -36,6 +38,7 @@ const AdminBoostersPage = lazy(() => import(/* webpackChunkName: "adminboosters"
 const AdminClientsPage = lazy(() => import(/* webpackChunkName: "adminclients" */ './pages/AdminClientsPage'));
 const AdminUtilisateursPage = lazy(() => import(/* webpackChunkName: "adminutilisateurs" */ './pages/AdminUtilisateursPage'));
 const AdminVerificationDossier = lazy(() => import(/* webpackChunkName: "adminverification" */ './pages/AdminVerificationDossier'));
+const AdminSourcesPage = lazy(() => import(/* webpackChunkName: "adminsources" */ './pages/AdminSourcesPage'));
 const AdminPlateformePage = lazy(() => import(/* webpackChunkName: "adminplateforme" */ './pages/AdminPlateformePage'));
 const AdminFinancesPage = lazy(() => import(/* webpackChunkName: "adminfinances" */ './pages/AdminFinancesPage'));
 const AdminRevenusPage = lazy(() => import(/* webpackChunkName: "adminrevenus" */ './pages/AdminRevenusPage'));
@@ -86,6 +89,8 @@ function PublicLayout() {
 }
 
 function App() {
+  // Source de la visite (lien de campagne, Google, Facebook…) : voir utils/campagne.js
+  useEffect(() => { suivreArrivee(API_BASE_URL); }, []);
   return (
     <ResidencesProvider>
       <FavoritesProvider>
@@ -139,6 +144,7 @@ function App() {
               <Route path="verifications" element={<AdminVerificationsPage />} />
               <Route path="finances" element={<AdminFinancesPage />} />
               <Route path="plateforme" element={<AdminPlateformePage />} />
+              <Route path="sources" element={<AdminSourcesPage />} />
               <Route path="revenus" element={<AdminRevenusPage />} />
               <Route path="residences/:id/verification" element={<AdminVerificationDossier />} />
               <Route path="*" element={<Navigate to="dashboard" replace />} />

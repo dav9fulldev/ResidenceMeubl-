@@ -138,6 +138,20 @@ router.put('/moi/mot-de-passe', async (req, res) => {
  * @desc    Administrateur de la plateforme : validation et suspension des entreprises
  */
 /**
+ * @route   GET /api/admin/plateforme/campagnes?jours=30
+ * @desc    Sources des visites, réservations et inscriptions de partenaires (liens UTM)
+ */
+router.get('/plateforme/campagnes', superAdmin, async (req, res) => {
+  try {
+    const stats = await require('../services/CampagneService').statistiques({ jours: req.query.jours });
+    // Bouclier anti-robots : requêtes refusées et IP bannies depuis le dernier démarrage du serveur
+    res.json({ success: true, data: { ...stats, bouclier: require('../middleware/antiRobots').etat() } });
+  } catch (error) {
+    gererErreur(res, error, 'lors du calcul des sources');
+  }
+});
+
+/**
  * @route   GET /api/admin/plateforme/apercu
  * @desc    Vue d'ensemble de la plateforme : entreprises, résidences, vérifications, réservations, finances
  */

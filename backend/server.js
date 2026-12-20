@@ -20,6 +20,9 @@ if (process.env.NODE_ENV === 'production' || process.env.TRUST_PROXY) {
   app.set('trust proxy', Number(process.env.TRUST_PROXY) || 1);
 }
 
+// ✅ Robots d'attaque (scanners de failles) : refusés avant tout traitement, IP bannie une heure
+app.use(require('./middleware/antiRobots'));
+
 // ✅ Surveillance des erreurs : réponses 5xx et erreurs non gérées enregistrées et signalées par email
 const Surveillance = require('./services/Surveillance');
 Surveillance.installer({ processus: require.main === module });
@@ -224,6 +227,15 @@ app.get('/api/calendrier/:fichier', async (req, res) => {
     console.error('Erreur export du calendrier :', error);
     res.status(500).type('text/plain').send('Erreur');
   }
+});
+// Suivi des campagnes publicitaires : une visite par session, sans donnée personnelle
+app.post('/api/campagnes/visite', async (req, res) => {
+  try {
+    await require('./services/CampagneService').enregistrerVisite(req.body?.source);
+  } catch (error) {
+    console.error('Erreur visite de campagne :', error.message);
+  }
+  res.status(204).end();
 });
 // Référencement : robots.txt, plan du site, aperçus pour les réseaux sociaux (relayés par Vercel)
 app.use('/api/seo', require('./routes/seo'));

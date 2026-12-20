@@ -145,7 +145,9 @@ class EntrepriseService {
     const id = nouvelId();
     const maintenant = new Date();
     // Conditions générales (dont les conditions partenaires) acceptées à l'inscription
-    await this.entreprises.insertOne({ _id: id, nom: entreprise, statut: 'en_attente', telephone, creeLe: maintenant, conditions: { ...Conditions.trace(maintenant), par: email } });
+    // source : campagne publicitaire d'origine (liens UTM, voir services/CampagneService.js)
+    const source = require('./CampagneService').nettoyer(donnees.source);
+    await this.entreprises.insertOne({ _id: id, nom: entreprise, statut: 'en_attente', telephone, creeLe: maintenant, conditions: { ...Conditions.trace(maintenant), par: email }, ...(source ? { source } : {}) });
     // Email à confirmer avec le code reçu (les comptes créés avant n'ont pas ce champ : vérifiés)
     const utilisateur = { _id: crypto.randomUUID(), entrepriseId: id, email, prenom, nom, telephone, role: 'proprietaire', motDePasse: hacher(motDePasse), emailVerifie: false, creeLe: maintenant };
     try {

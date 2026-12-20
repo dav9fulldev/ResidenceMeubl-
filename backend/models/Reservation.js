@@ -32,6 +32,8 @@ class Reservation {
     this.tarification = data.tarification || null;
     // Langue du voyageur sur le site (emails qui lui sont envoyés)
     this.langue = data.langue === 'en' ? 'en' : 'fr';
+    // Campagne publicitaire d'origine (liens UTM, voir services/CampagneService.js)
+    this.source = data.source || null;
   }
 
   // Générer un ID unique

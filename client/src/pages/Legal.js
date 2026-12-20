@@ -202,7 +202,7 @@ export const Confidentialite = () => {
 
       <section>
         <h2>Sur votre appareil</h2>
-        <p>Le site n'utilise pas de cookies publicitaires. Il enregistre dans votre navigateur (stockage local) uniquement ce qui sert au service : vos favoris, vos coordonnées pour pré-remplir la prochaine réservation et votre session de connexion. Vous pouvez les effacer à tout moment depuis les réglages de votre navigateur.</p>
+        <p>Le site n'utilise pas de cookies publicitaires. Il enregistre dans votre navigateur (stockage local) uniquement ce qui sert au service : vos favoris, vos coordonnées pour pré-remplir la prochaine réservation, votre session de connexion et, pendant 30 jours, la provenance de votre visite (lien publicitaire, moteur de recherche ou réseau social), jointe à votre réservation pour mesurer l'efficacité de nos publicités. Les visites sont comptées de façon anonyme, sans adresse IP. Vous pouvez les effacer à tout moment depuis les réglages de votre navigateur.</p>
       </section>
 
       <section>

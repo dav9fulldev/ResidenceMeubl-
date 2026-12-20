@@ -2,6 +2,8 @@
  * Configuration de l'API Backend
  * L'URL vient de REACT_APP_API_URL (client/.env en local, variables d'environnement sur Vercel).
  */
+import { lireSource } from '../utils/campagne';
+
 export const API_BASE_URL = process.env.REACT_APP_API_URL || 'http://localhost:5001/api';
 
 export const API_ENDPOINTS = {
@@ -74,6 +76,8 @@ export const API_ENDPOINTS = {
     // Booster de visibilité : partenaire (demandes) et plateforme (activation, tarifs)
     boosters: (chemin = '') => `${API_BASE_URL}/admin/boosters${chemin}`,
     platformBoosters: (chemin = '') => `${API_BASE_URL}/admin/plateforme/boosters${chemin}`,
+    // Sources des visites et des réservations (campagnes publicitaires, liens UTM)
+    platformSources: (jours = 30) => `${API_BASE_URL}/admin/plateforme/campagnes?jours=${jours}`,
     // Partenaire : son équipe (plusieurs comptes par entreprise)
     team: (chemin = '') => `${API_BASE_URL}/admin/equipe${chemin}`,
     // Messagerie avec les voyageurs
@@ -176,7 +180,16 @@ export const setClientToken = (token) => {
   }
 };
 
-export const apiRequest = async (url, { auth = false, token, body, ...options } = {}) => {
+// Réservation et inscription d'un partenaire : la campagne publicitaire d'origine est jointe
+const AVEC_SOURCE = () => [API_ENDPOINTS.reservations.create, API_ENDPOINTS.companies.signup];
+const joindreSource = (url, body) => {
+  if (!body || typeof body !== 'object' || Array.isArray(body) || !AVEC_SOURCE().includes(url)) return body;
+  const source = lireSource();
+  return source ? { ...body, source } : body;
+};
+
+export const apiRequest = async (url, { auth = false, token, body: corps, ...options } = {}) => {
+  const body = options.method === 'POST' ? joindreSource(url, corps) : corps;
   const headers = { 'Content-Type': 'application/json', ...options.headers };
   if (token) {
     headers.Authorization = `Bearer ${token}`;
