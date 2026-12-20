@@ -3956,3 +3956,70 @@ test('what3words : position de vérification par trois mots (Côte d\'Ivoire uni
   await db.collection('verifications').deleteOne({ _id: 9106 });
   await db.collection('livrets').deleteOne({ _id: 9106 });
 });
+
+test('campagnes publicitaires : source des visites, réservations et inscriptions, tableau de la plateforme', async () => {
+  const brut = async (path, options = {}) => fetch(baseUrl + path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, ...options });
+  // Visite venue d'une publicité Facebook : comptée par jour et par source, sans donnée personnelle
+  const pub = { source: 'Facebook', support: 'paid_social', campagne: 'noel-2026', page: '/residences' };
+  assert.equal((await brut('/api/campagnes/visite', { body: JSON.stringify({ source: pub }) })).status, 204);
+  assert.equal((await brut('/api/campagnes/visite', { body: JSON.stringify({ source: pub }) })).status, 204);
+  // Sans source ou avec un objet piégé : ignoré, jamais d'erreur
+  assert.equal((await brut('/api/campagnes/visite', { body: JSON.stringify({ source: { campagne: 'x' } }) })).status, 204);
+  assert.equal((await brut('/api/campagnes/visite', { body: JSON.stringify({ source: { source: { $gt: '' } } }) })).status, 204);
+  const visite = await db.collection('campagnes_visites').findOne({ source: 'facebook', campagne: 'noel-2026' });
+  assert.equal(visite.visites, 2);
+  assert.equal(Object.keys(visite).some(k => /ip|agent/i.test(k)), false);
+
+  // Réservation venue de cette publicité : la source est enregistrée, nettoyée
+  const r = await api('/api/reservations', { method: 'POST', body: nouvelleReservation({ dateArrivee: jourDansNJours(250), dateDepart: jourDansNJours(253), email: 'pub@example.com', source: { ...pub, campagne: 'Noel-2026<script>', inconnu: 'x' } }) });
+  assert.equal(r.status, 201, JSON.stringify(r.body));
+  const enBase = await db.collection('reservations').findOne({ id: r.body.data.id });
+  assert.equal(enBase.source.source, 'facebook');
+  assert.equal(enBase.source.campagne, 'noel-2026script');
+  assert.equal(enBase.source.inconnu, undefined);
+
+  // Partenaire inscrit depuis une publicité Google
+  const inscription = await api('/api/entreprises/inscription', { method: 'POST', body: { entreprise: 'Résidences Pub', prenom: 'Koffi', nom: 'Yao', email: 'pub-partenaire@example.com', telephone: '0701020304', motDePasse: 'motdepasse-solide-123', source: { source: 'google', support: 'cpc', campagne: 'partenaires' } } });
+  assert.equal(inscription.status, 201, JSON.stringify(inscription.body));
+
+  // Tableau des sources : réservé à l'administrateur de la plateforme
+  assert.equal((await api('/api/admin/plateforme/campagnes')).status, 401);
+  const stats = await api('/api/admin/plateforme/campagnes?jours=30', { headers: await connexionAdmin() });
+  assert.equal(stats.status, 200, JSON.stringify(stats.body));
+  const ligneFb = stats.body.data.lignes.find(l => l.source === 'facebook' && l.campagne === 'noel-2026');
+  assert.equal(ligneFb.visites, 2);
+  const ligneFbResa = stats.body.data.lignes.find(l => l.source === 'facebook' && l.campagne === 'noel-2026script');
+  assert.equal(ligneFbResa.reservations, 1);
+  assert.equal(stats.body.data.lignes.find(l => l.source === 'google' && l.campagne === 'partenaires').partenaires, 1);
+  assert.ok(stats.body.data.lignes.some(l => l.source === 'direct'));
+  assert.ok(stats.body.data.total.reservations >= 1);
+  assert.equal(typeof stats.body.data.bouclier.bloques, 'number');
+
+  await db.collection('reservations').deleteOne({ id: r.body.data.id });
+});
+
+test("robots d'attaque : chemins pièges et outils refusés, IP bannie une heure, visiteurs normaux servis", async (t) => {
+  const antiRobots = require('../middleware/antiRobots');
+  antiRobots.reinitialiser();
+  t.after(() => antiRobots.reinitialiser());
+  const motif = (path, ua = 'Mozilla/5.0') => antiRobots.motif({ path, originalUrl: path, get: () => ua });
+
+  // Ce que cherchent les scanners
+  for (const p of ['/.env', '/.git/config', '/wp-login.php', '/wp-admin/', '/phpmyadmin/index.php', '/api/../../etc/passwd', '/cgi-bin/luci', '/vendor/phpunit/x', '/backup.sql', '/%2e%2e/%2e%2e/etc/passwd']) {
+    assert.equal(motif(p), 'chemin', p);
+  }
+  assert.equal(motif('/api/residences', 'sqlmap/1.8#stable'), 'outil');
+  assert.equal(motif('/', 'Mozilla/5.0 Nuclei - Open-source project'), 'outil');
+  // Visiteurs et robots utiles : jamais concernés (recherche libre comprise)
+  for (const [p, ua] of [['/api/residences', 'Mozilla/5.0'], ['/', 'Go-http-client/2.0'], ['/health', 'Render/1.0'], ['/api/seo/robots.txt', 'Googlebot/2.1'], ['/api/calendrier/abc.ics', 'Google-Calendar-Importer'], ['/api/residences/recherche?q=wordpress.php', 'Mozilla/5.0']]) {
+    assert.equal(antiRobots.motif({ path: p.split('?')[0], originalUrl: p, get: () => ua }), null, p);
+  }
+
+  // En vrai : la sonde est refusée, puis toute l'IP est bannie
+  assert.equal((await api('/api/residences')).status, 200);
+  assert.equal((await fetch(baseUrl + '/.env')).status, 403);
+  assert.equal((await fetch(baseUrl + '/api/residences')).status, 403);
+  assert.deepEqual(antiRobots.etat(), { bloques: 2, bannis: 1 });
+  antiRobots.reinitialiser();
+  assert.equal((await api('/api/residences')).status, 200);
+});

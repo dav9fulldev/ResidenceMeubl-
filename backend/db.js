@@ -45,6 +45,7 @@ async function connect(uri = process.env.MONGODB_URI, dbName = process.env.MONGO
     db.collection('signalements').createIndex({ traite: 1, creeLe: -1 }),
     db.collection('alertes_disponibilite').createIndex({ residenceId: 1, email: 1, arrivee: 1, depart: 1 }, { unique: true }),
     db.collection('alertes_disponibilite').createIndex({ email: 1, arrivee: 1 }),
+    db.collection('campagnes_visites').createIndex({ jour: 1, source: 1, support: 1, campagne: 1 }, { unique: true }),
   ]);
 
   await seedResidences();

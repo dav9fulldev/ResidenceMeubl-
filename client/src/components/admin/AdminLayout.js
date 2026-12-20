@@ -2,7 +2,7 @@ import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { NavLink, Outlet, useNavigate, useLocation } from 'react-router-dom';
 import {
   FaChartPie, FaChartLine, FaCalendarAlt, FaHome, FaSignOutAlt, FaExternalLinkAlt,
-  FaMoon, FaSun, FaDownload, FaTimes, FaCog, FaRegCalendarCheck, FaBuilding, FaHourglassHalf, FaShieldAlt, FaCoins, FaUsers, FaStar, FaRocket, FaUserFriends, FaComments, FaTags,
+  FaMoon, FaSun, FaDownload, FaTimes, FaCog, FaRegCalendarCheck, FaBuilding, FaHourglassHalf, FaShieldAlt, FaCoins, FaUsers, FaStar, FaRocket, FaUserFriends, FaComments, FaTags, FaBullhorn,
 } from 'react-icons/fa';
 import { API_ENDPOINTS } from '../../config/api';
 import { CompteContext } from '../../context/CompteContext';
@@ -34,6 +34,7 @@ const TITRES = {
   '/admin/equipe': 'Équipe',
   '/admin/messages': 'Messages',
   '/admin/promos': 'Codes promo',
+  '/admin/sources': 'Sources',
 };
 
 /**
@@ -77,7 +78,7 @@ const AdminLayout = () => {
   useEffect(() => {
     const GESTION = ['/admin/dashboard', '/admin/reservations', '/admin/messages', '/admin/calendrier', '/admin/residences', '/admin/statistiques', '/admin/revenus', '/admin/equipe'];
     if (compte?.superAdmin && GESTION.includes(location.pathname)) navigate('/admin/plateforme', { replace: true });
-    if (compte && !compte.superAdmin && ['/admin/plateforme', '/admin/entreprises', '/admin/utilisateurs', '/admin/boosters', '/admin/verifications', '/admin/finances'].includes(location.pathname)) navigate('/admin/dashboard', { replace: true });
+    if (compte && !compte.superAdmin && ['/admin/plateforme', '/admin/entreprises', '/admin/utilisateurs', '/admin/boosters', '/admin/verifications', '/admin/finances', '/admin/sources'].includes(location.pathname)) navigate('/admin/dashboard', { replace: true });
   }, [compte, location.pathname, navigate]);
   const { theme, toggleTheme } = useTheme();
   const { installee, peutInstaller, ios, installer } = useInstallPrompt();
@@ -126,6 +127,7 @@ const AdminLayout = () => {
     { to: '/admin/verifications', icone: <FaShieldAlt />, texte: 'Vérifications', court: 'Vérif.', badge: aVerifier, section: 'Plateforme' },
     { to: '/admin/finances', icone: <FaCoins />, texte: 'Finances', section: 'Plateforme' },
     { to: '/admin/promos', icone: <FaTags />, texte: 'Codes promo', section: 'Plateforme', mobile: false },
+    { to: '/admin/sources', icone: <FaBullhorn />, texte: 'Sources', section: 'Plateforme', mobile: false },
     { to: '/admin/parametres', icone: <FaCog />, texte: 'Paramètres', section: 'Réglages' },
   ] : [
     { to: '/admin/dashboard', icone: <FaChartPie />, texte: 'Vue d\'ensemble', court: 'Aperçu', section: 'Gestion' },

@@ -74,3 +74,7 @@
 /* Envoi d'un reversement par PI-SPI : nom du titulaire à lire avant de confirmer */
 .fin-pispi { display: flex; flex-direction: column; gap: 4px; padding: 8px 10px; border: 1px solid #cbd5e1; border-radius: 8px; background: #f8fafc; }
 .fin-pispi p { margin: 0; }
+
+/* Page Sources (campagnes publicitaires) */
+.sources-periode { display: flex; flex-direction: column; gap: 0.3rem; font-size: 0.85rem; }
+.sources-lien code { display: block; padding: 0.6rem 0.8rem; border-radius: 8px; background: var(--adm-fond-doux, rgba(127, 127, 127, 0.12)); word-break: break-all; user-select: all; }

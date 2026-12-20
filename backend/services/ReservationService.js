@@ -34,6 +34,7 @@ const versDocument = (reservation) => ({
   tarification: reservation.tarification || null,
   langue: reservation.langue || 'fr',
   conditions: reservation.conditions || null,
+  source: reservation.source || null,
   demandeAnnulation: null,
   acompte: null,
   paiements: [],
