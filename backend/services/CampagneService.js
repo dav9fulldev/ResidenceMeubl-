@@ -13,8 +13,9 @@ const CHAMPS = ['source', 'support', 'campagne', 'contenu', 'terme', 'referent',
 const LONGUEUR = { page: 120, referent: 80 };
 
 // Texte court, sans caractères de contrôle ni balises
-const nettoyerTexte = (valeur, max = 60) => String(valeur ?? '')
-  .replace(/[\u0000-\u001f\u007f<>"'`\\]/g, '')
+const nettoyerTexte = (valeur, max = 60) => [...String(valeur ?? '')]
+  .filter(c => c.charCodeAt(0) >= 32 && c.charCodeAt(0) !== 127 && !'<>"\'`\\'.includes(c))
+  .join('')
   .trim()
   .slice(0, max);
 

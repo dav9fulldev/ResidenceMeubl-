@@ -27,9 +27,12 @@ const MAX_BANNIS = 10000;          // mémoire bornée, même sous une attaque m
 const bannis = new Map();          // ip -> fin du ban (ms)
 let bloques = 0;
 
-function sanitizeForLog(value) {
-  return String(value ?? '').replace(/[\r\n]/g, ' ');
-}
+// Texte écrit dans les journaux : sans retour à la ligne ni caractère de contrôle (un robot
+// ne peut pas y fabriquer de fausses lignes)
+const pourJournal = (valeur, max = 120) => [...String(valeur ?? '')]
+  .map(c => (c.charCodeAt(0) < 32 || c.charCodeAt(0) === 127 ? ' ' : c))
+  .join('')
+  .slice(0, max);
 
 function banni(ip) {
   const fin = bannis.get(ip);
@@ -65,7 +68,7 @@ function antiRobots(req, res, next) {
   bloques += 1;
   // Requêtes relayées par Vercel (référencement) : une seule IP pour tous ses visiteurs, jamais bannie
   if (ip && !req.path.startsWith('/api/seo/')) {
-    if (process.env.NODE_ENV !== 'test') console.log(`🛡️ Robot d'attaque bloqué (${raison}) : ${sanitizeForLog(ip)} ${sanitizeForLog(req.method)} ${sanitizeForLog(String(req.originalUrl).slice(0, 120))}`);
+    if (process.env.NODE_ENV !== 'test') console.log(`🛡️ Robot d'attaque bloqué (${raison}) : ${pourJournal(ip, 45)} ${pourJournal(req.method, 10)} ${pourJournal(req.originalUrl)}`);
     bannir(ip);
   }
   return res.status(403).end();
