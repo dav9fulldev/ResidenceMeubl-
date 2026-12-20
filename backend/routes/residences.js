@@ -3,7 +3,7 @@ const router = express.Router();
 const ResidenceService = require('../services/ResidenceService');
 const ReservationService = require('../services/ReservationService');
 const SmartSearchService = require('../services/SmartSearchService');
-const rateLimit = require('express-rate-limit');
+const { rateLimit } = require('express-rate-limit');
 const { cleLimite } = require('../middleware/clientIp');
 
 // Protège le quota Voyage AI : 30 recherches IA par minute et par IP
@@ -297,7 +297,7 @@ router.get('/:id/similaires', async (req, res) => {
  * @access  Public
  */
 // Statistiques d'audience : au plus 60 envois par minute et par visiteur
-const statsLimiter = require('express-rate-limit')({
+const statsLimiter = require('express-rate-limit').rateLimit({
   keyGenerator: require('../middleware/clientIp').cleLimite,
   skip: () => process.env.NODE_ENV === 'test',
   windowMs: 60 * 1000,

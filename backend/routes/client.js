@@ -1,5 +1,5 @@
 const express = require('express');
-const rateLimit = require('express-rate-limit');
+const { rateLimit } = require('express-rate-limit');
 const router = express.Router();
 const AuthService = require('../services/AuthService');
 const ReservationService = require('../services/ReservationService');
