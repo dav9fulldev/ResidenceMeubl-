@@ -393,11 +393,14 @@
   .nav-item-hote { display: block; }
 }
 
-/* Choix de la langue (FR / EN) */
+/* Choix de la langue : drapeau de la langue proposée */
 .langue-toggle {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   min-width: 40px;
   height: 34px;
-  padding: 0 10px;
+  padding: 0 8px;
   border: 1.5px solid var(--border);
   border-radius: 999px;
   background: transparent;
@@ -413,4 +416,16 @@
 .langue-toggle:focus-visible {
   border-color: var(--gold);
   color: var(--gold-ink);
+}
+
+.langue-toggle .drapeau {
+  display: block;
+  width: 24px;
+  height: 16px;
+  border-radius: 3px;
+  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.15);
+}
+
+.langue-toggle .drapeau[viewBox="0 0 60 30"] {
+  height: 12px;
 }

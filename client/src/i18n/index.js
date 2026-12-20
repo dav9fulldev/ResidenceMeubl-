@@ -1,9 +1,4 @@
 import { useSyncExternalStore } from 'react';
-import commun from './en/commun';
-import accueil from './en/accueil';
-import residences from './en/residences';
-import reservation from './en/reservation';
-import client from './en/client';
 
 /**
  * Langue du site public : français (par défaut) ou anglais.
@@ -14,10 +9,15 @@ import client from './en/client';
  *
  * Le choix est gardé sur l'appareil (localStorage « babi-langue ») ; à la première visite,
  * la langue du navigateur décide. L'espace partenaire reste en français.
+ *
+ * Les dictionnaires anglais (≈ 40 Ko) ne sont téléchargés que si l'anglais est choisi :
+ * les visiteurs francophones ne les chargent jamais.
  */
 export const LANGUES = ['fr', 'en'];
 const CLE = 'babi-langue';
-const EN = { ...commun, ...accueil, ...residences, ...reservation, ...client };
+let EN = {};
+let version = 0; // change quand les dictionnaires arrivent : les composants se mettent à jour
+let chargement = null;
 
 const initiale = () => {
   try {
@@ -31,6 +31,18 @@ const initiale = () => {
 
 let langue = initiale();
 const abonnes = new Set();
+const prevenir = () => abonnes.forEach(f => f());
+
+/** Télécharge les dictionnaires anglais (une seule fois), puis met à jour l'affichage. */
+const chargerAnglais = () => {
+  if (!chargement) {
+    chargement = import(/* webpackChunkName: "langue-en" */ './en')
+      .then((m) => { EN = m.default; version += 1; prevenir(); })
+      .catch(() => { chargement = null; }); // réseau coupé : nouvel essai au prochain changement
+  }
+  return chargement;
+};
+if (langue === 'en') chargerAnglais();
 const appliquer = () => { if (typeof document !== 'undefined') document.documentElement.lang = langue; };
 appliquer();
 
@@ -41,7 +53,8 @@ export const setLangue = (l) => {
   langue = l;
   try { localStorage.setItem(CLE, l); } catch { /* stockage indisponible */ }
   appliquer();
-  abonnes.forEach(f => f());
+  if (l === 'en') chargerAnglais();
+  prevenir();
 };
 
 const remplir = (texte, variables) => (variables
@@ -73,8 +86,11 @@ export const pluriel = (n, un, plusieurs) => `${n} ${t(Number(n) > 1 ? plusieurs
 
 const abonner = (f) => { abonnes.add(f); return () => abonnes.delete(f); };
 
-/** Composant : se met à jour quand la langue change. */
+// Instantané : langue et arrivée des dictionnaires (un changement de l'un ou l'autre réaffiche)
+const instantane = () => `${langue}|${version}`;
+
+/** Composant : se met à jour quand la langue change (et quand les traductions arrivent). */
 export default function useLangue() {
-  const l = useSyncExternalStore(abonner, getLangue, getLangue);
+  const l = useSyncExternalStore(abonner, instantane, instantane).split('|')[0];
   return { langue: l, setLangue, t, locale, fcfa, date, pluriel };
 }
