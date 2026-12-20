@@ -8,6 +8,31 @@ import { getClientToken } from '../config/api';
 import useLangue from '../i18n';
 import './Header.css';
 
+
+/**
+ * Drapeau de la langue proposée (dessiné en SVG : les émojis drapeaux ne s'affichent pas sous Windows).
+ * Décoratif : le bouton porte déjà son nom (aria-label).
+ */
+const Drapeau = ({ langue }) => (langue === 'en' ? (
+  <svg className="drapeau" viewBox="0 0 60 30" aria-hidden="true" focusable="false">
+    <clipPath id="drapeau-uk-cadre"><path d="M0,0 v30 h60 v-30 z" /></clipPath>
+    <clipPath id="drapeau-uk-diag"><path d="M30,15 h30 v15 z v15 h-30 z h-30 v-15 z v-15 h30 z" /></clipPath>
+    <g clipPath="url(#drapeau-uk-cadre)">
+      <path d="M0,0 v30 h60 v-30 z" fill="#012169" />
+      <path d="M0,0 L60,30 M60,0 L0,30" stroke="#fff" strokeWidth="6" />
+      <path d="M0,0 L60,30 M60,0 L0,30" clipPath="url(#drapeau-uk-diag)" stroke="#C8102E" strokeWidth="4" />
+      <path d="M30,0 v30 M0,15 h60" stroke="#fff" strokeWidth="10" />
+      <path d="M30,0 v30 M0,15 h60" stroke="#C8102E" strokeWidth="6" />
+    </g>
+  </svg>
+) : (
+  <svg className="drapeau" viewBox="0 0 3 2" aria-hidden="true" focusable="false">
+    <rect width="1" height="2" x="0" fill="#0055A4" />
+    <rect width="1" height="2" x="1" fill="#fff" />
+    <rect width="1" height="2" x="2" fill="#EF4135" />
+  </svg>
+));
+
 const Header = () => {
   const [isMenuOpen, setIsMenuOpen] = useState(false);
   const [isSearchOpen, setIsSearchOpen] = useState(false);
@@ -118,9 +143,10 @@ const Header = () => {
             className="langue-toggle"
             onClick={() => setLangue(langue === 'fr' ? 'en' : 'fr')}
             aria-label={langue === 'fr' ? 'View the site in English' : 'Voir le site en français'}
+            title={langue === 'fr' ? 'English' : 'Français'}
             lang={langue === 'fr' ? 'en' : 'fr'}
           >
-            {langue === 'fr' ? 'EN' : 'FR'}
+            <Drapeau langue={langue === 'fr' ? 'en' : 'fr'} />
           </button>
           <button
             className="theme-toggle"
