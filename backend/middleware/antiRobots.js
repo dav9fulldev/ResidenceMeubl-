@@ -66,9 +66,10 @@ function antiRobots(req, res, next) {
   const raison = motif(req);
   if (!raison) return next();
   bloques += 1;
+  const ipJournal = pourJournal(req.ip || '', 45);
   // Requêtes relayées par Vercel (référencement) : une seule IP pour tous ses visiteurs, jamais bannie
   if (ip && !req.path.startsWith('/api/seo/')) {
-    if (process.env.NODE_ENV !== 'test') console.log(`🛡️ Robot d'attaque bloqué (${raison}) : ${pourJournal(ip, 45)} ${pourJournal(req.method, 10)} ${pourJournal(req.originalUrl)}`);
+    if (process.env.NODE_ENV !== 'test') console.log(`🛡️ Robot d'attaque bloqué (${raison}) : ${ipJournal} ${pourJournal(req.method, 10)} ${pourJournal(req.originalUrl)}`);
     bannir(ip);
   }
   return res.status(403).end();
