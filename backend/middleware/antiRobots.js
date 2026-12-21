@@ -29,9 +29,11 @@ let bloques = 0;
 
 // Texte écrit dans les journaux : sans retour à la ligne ni caractère de contrôle (un robot
 // ne peut pas y fabriquer de fausses lignes)
-const pourJournal = (valeur, max = 120) => String(valeur ?? '')
-  .replace(/[\r\n\u2028\u2029]+/g, ' ')
-  .replace(/[\x00-\x1F\x7F]/g, ' ')
+// (le .replace final est la forme que CodeQL reconnaît comme nettoyage des journaux)
+const pourJournal = (valeur, max = 120) => [...String(valeur ?? '')]
+  .map(c => (c.charCodeAt(0) < 32 || c.charCodeAt(0) === 127 ? ' ' : c))
+  .join('')
+  .replace(/[\r\n\u2028\u2029]/g, ' ')
   .slice(0, max);
 
 function banni(ip) {
@@ -66,10 +68,9 @@ function antiRobots(req, res, next) {
   const raison = motif(req);
   if (!raison) return next();
   bloques += 1;
-  const ipJournal = pourJournal(req.ip || '', 45);
   // Requêtes relayées par Vercel (référencement) : une seule IP pour tous ses visiteurs, jamais bannie
   if (ip && !req.path.startsWith('/api/seo/')) {
-    if (process.env.NODE_ENV !== 'test') console.log(`🛡️ Robot d'attaque bloqué (${raison}) : ${ipJournal} ${pourJournal(req.method, 10)} ${pourJournal(req.originalUrl)}`);
+    if (process.env.NODE_ENV !== 'test') console.log(`🛡️ Robot d'attaque bloqué (${raison}) : ${pourJournal(ip, 45)} ${pourJournal(req.method, 10)} ${pourJournal(req.originalUrl)}`);
     bannir(ip);
   }
   return res.status(403).end();
