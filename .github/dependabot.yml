@@ -41,6 +41,9 @@ updates:
         update-types: ["version-update:semver-major"]
       - dependency-name: "@eslint/js"
         update-types: ["version-update:semver-major"]
+      # webpack 5.114.0 : le site compilé reste une page blanche (l'appli ne s'affiche pas)
+      - dependency-name: webpack
+        versions: ["5.114.0"]
 
   - package-ecosystem: github-actions
     directory: /
