@@ -10,17 +10,25 @@
  */
 const { test, expect } = require('@playwright/test');
 
-const BASE = 'http://127.0.0.1:4173';
-
 // Coupe tout ce qui ne vient pas du site de test (API, polices, statistiques Vercel)
-async function couperExterieur(page) {
-  await page.route((url) => !url.href.startsWith(BASE), (route) => route.abort());
+async function couperExterieur(page, baseURL) {
+  const origine = new URL(baseURL).origin;
+  await page.route((url) => url.origin !== origine, (route) => route.abort());
 }
 
 // Erreurs JavaScript non rattrapées : une seule suffit à faire échouer le test
+// Erreurs JavaScript non rattrapées et blocages par la politique de sécurité (CSP).
+// Les appels à l'API ne comptent pas : le site de test vise une fausse API, que la CSP
+// (prévue pour l'API de production) refuse, et ils sont de toute façon coupés.
 function surveillerErreurs(page) {
   const erreurs = [];
   page.on('pageerror', (e) => erreurs.push(e.message));
+  page.on('console', (m) => {
+    const texte = m.text();
+    if (m.type() !== 'error' || !/Content Security Policy/i.test(texte)) return;
+    if (/connect-src|Refused to connect/i.test(texte)) return;
+    erreurs.push(texte);
+  });
   return erreurs;
 }
 
@@ -33,8 +41,8 @@ const PAGES = [
 ];
 
 for (const { chemin, titre } of PAGES) {
-  test(`la page ${chemin} s'affiche`, async ({ page }) => {
-    await couperExterieur(page);
+  test(`la page ${chemin} s'affiche`, async ({ page, baseURL }) => {
+    await couperExterieur(page, baseURL);
     const erreurs = surveillerErreurs(page);
     await page.goto(chemin);
 
@@ -46,8 +54,8 @@ for (const { chemin, titre } of PAGES) {
   });
 }
 
-test("la connexion à l'administration s'affiche", async ({ page }) => {
-  await couperExterieur(page);
+test("la connexion à l'administration s'affiche", async ({ page, baseURL }) => {
+  await couperExterieur(page, baseURL);
   const erreurs = surveillerErreurs(page);
   await page.goto('/admin/login');
 
@@ -60,8 +68,8 @@ test.describe('après une mise en ligne', () => {
   // Le menu du haut est replié sur mobile : ces tests passent par le lien « Résidences » de l'ordinateur
   test.skip(({ isMobile }) => isMobile, 'navigation par le menu de l\'ordinateur');
 
-  test("un onglet resté ouvert se recharge une fois et affiche la page", async ({ page }) => {
-    await couperExterieur(page);
+  test("un onglet resté ouvert se recharge une fois et affiche la page", async ({ page, baseURL }) => {
+    await couperExterieur(page, baseURL);
     // Le fichier de la page Résidences manque une première fois (ancienne version supprimée)
     let refus = 0;
     await page.route(/\/static\/residences\.[0-9a-f]+\.js$/, (route) => {
@@ -80,8 +88,8 @@ test.describe('après une mise en ligne', () => {
     expect(refus).toBe(1);
   });
 
-  test('si le fichier manque encore, un message s\'affiche sans boucle de rechargements', async ({ page }) => {
-    await couperExterieur(page);
+  test('si le fichier manque encore, un message s\'affiche sans boucle de rechargements', async ({ page, baseURL }) => {
+    await couperExterieur(page, baseURL);
     await page.route(/\/static\/residences\.[0-9a-f]+\.js$/, (route) => route.fulfill({ status: 404, body: '' }));
     let chargements = 0;
     page.on('load', () => { chargements += 1; });
@@ -91,5 +99,29 @@ test.describe('après une mise en ligne', () => {
 
     await expect(page.getByText('Un problème est survenu')).toBeVisible();
     expect(chargements).toBe(2); // l'accueil, puis un seul rechargement
+  });
+
+  test("dans le back-office, un fichier qui manque pour de bon ne relance pas la page sans fin", async ({ page, baseURL }) => {
+    await couperExterieur(page, baseURL);
+    // Partenaire connecté : la mise en page du back-office se charge, mais pas le tableau de bord
+    await page.addInitScript(() => localStorage.setItem('adminToken', 'jeton-de-test'));
+    await page.route(/\/static\/admindashboard\.[0-9a-f]+\.js$/, (route) => route.fulfill({ status: 404, body: '' }));
+    let chargements = 0;
+    page.on('load', () => { chargements += 1; });
+
+    await page.goto('/admin/dashboard');
+
+    await expect(page.getByText('Un problème est survenu')).toBeVisible();
+    await page.waitForTimeout(1500); // une boucle aurait le temps de recharger plusieurs fois
+    expect(chargements).toBeLessThanOrEqual(2);
+  });
+
+  test("une page du back-office hors du site public affiche aussi le message d'erreur", async ({ page, baseURL }) => {
+    await couperExterieur(page, baseURL);
+    await page.route(/\/static\/adminlogin\.[0-9a-f]+\.js$/, (route) => route.fulfill({ status: 404, body: '' }));
+
+    await page.goto('/admin/login');
+
+    await expect(page.getByText('Un problème est survenu')).toBeVisible();
   });
 });

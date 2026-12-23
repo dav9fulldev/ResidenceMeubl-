@@ -8,8 +8,14 @@ import { lazy } from 'react';
  * pour récupérer la nouvelle version. Si le fichier manque encore après le rechargement
  * (vraie panne), l'erreur remonte et l'écran « Un problème est survenu » s'affiche :
  * jamais de boucle de rechargements.
+ *
+ * Garde : au plus un rechargement par page toutes les 30 s (chemin et heure gardés dans
+ * sessionStorage). Elle n'est jamais effacée quand une autre page se charge bien : dans le
+ * back-office, la mise en page se charge avant la page demandée, et l'effacer ici relançait
+ * les rechargements sans fin.
  */
 const CLE = 'babi-rechargement-version';
+const DELAI_MS = 30000;
 
 export function estErreurDeChargement(erreur) {
   if (!erreur) return false;
@@ -19,23 +25,19 @@ export function estErreurDeChargement(erreur) {
 }
 
 export function avecRechargement(importer) {
-  return importer().then(
-    (module) => {
-      try { sessionStorage.removeItem(CLE); } catch { /* stockage indisponible */ }
-      return module;
-    },
-    (erreur) => {
-      if (!estErreurDeChargement(erreur)) throw erreur;
-      let dejaRecharge = true; // sans stockage, on ne recharge pas (pas de garde contre une boucle)
-      try {
-        dejaRecharge = sessionStorage.getItem(CLE) === window.location.pathname;
-        sessionStorage.setItem(CLE, window.location.pathname);
-      } catch { /* stockage indisponible */ }
-      if (dejaRecharge) throw erreur;
-      window.location.reload();
-      return new Promise(() => {}); // la page se recharge : rien à afficher d'ici là
-    },
-  );
+  return importer().catch((erreur) => {
+    if (!estErreurDeChargement(erreur)) throw erreur;
+    let recharger = false; // sans stockage, pas de garde contre une boucle : on ne recharge pas
+    try {
+      const chemin = window.location.pathname;
+      const garde = JSON.parse(sessionStorage.getItem(CLE) || 'null');
+      recharger = !garde || garde.chemin !== chemin || Date.now() - garde.t > DELAI_MS;
+      if (recharger) sessionStorage.setItem(CLE, JSON.stringify({ chemin, t: Date.now() }));
+    } catch { recharger = false; }
+    if (!recharger) throw erreur;
+    window.location.reload();
+    return new Promise(() => {}); // la page se recharge : rien à afficher d'ici là
+  });
 }
 
 export const pageALaDemande = (importer) => lazy(() => avecRechargement(importer));

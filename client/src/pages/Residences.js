@@ -1,13 +1,14 @@
-import React, { useState, useEffect, Suspense, lazy } from 'react';
+import React, { useState, useEffect, Suspense } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { FaCalendarAlt, FaTimes, FaList, FaMapMarkedAlt } from 'react-icons/fa';
 import { API_ENDPOINTS } from '../config/api';
 import { useResidences } from '../context/ResidencesContext';
 import SmartSearch, { CriteresCompris } from '../components/SmartSearch';
 import ResidenceCard from '../components/ResidenceCard';
+import { pageALaDemande } from '../utils/chargerPage';
 
 // Carte chargée seulement quand on l'ouvre (Leaflet)
-const CarteResidences = lazy(() => import(/* webpackChunkName: "carte" */ '../components/CarteResidences'));
+const CarteResidences = pageALaDemande(() => import(/* webpackChunkName: "carte" */ '../components/CarteResidences'));
 import { scoreIci } from '../utils/booster';
 import './Residences.css';
 import useSeo from '../hooks/useSeo';

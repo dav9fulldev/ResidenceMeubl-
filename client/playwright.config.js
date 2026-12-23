@@ -2,7 +2,8 @@
 // Lancer « npm run build » avant « npm run test:affichage ».
 const { defineConfig, devices } = require('@playwright/test');
 
-const PORT = 4173;
+// Port du site de test (PORT_AFFICHAGE pour en changer si 4173 est déjà pris)
+const PORT = Number(process.env.PORT_AFFICHAGE) || 4173;
 
 module.exports = defineConfig({
   testDir: './e2e',
@@ -23,6 +24,6 @@ module.exports = defineConfig({
     command: 'node e2e/serveur.js',
     url: `http://127.0.0.1:${PORT}`,
     env: { PORT: String(PORT) },
-    reuseExistingServer: !process.env.CI,
+    reuseExistingServer: false, // jamais un autre serveur déjà lancé : on teste toujours ce dist/
   },
 });

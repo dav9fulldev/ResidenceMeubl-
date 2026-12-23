@@ -90,6 +90,13 @@ function PublicLayout() {
   );
 }
 
+// Filet de sécurité pour tout le site, back-office compris (pages hors de PublicLayout) :
+// une erreur d'affichage montre un message au lieu d'une page blanche
+function FiletRacine({ children }) {
+  const { pathname } = useLocation();
+  return <ErrorBoundary cle={pathname}>{children}</ErrorBoundary>;
+}
+
 function App() {
   // Source de la visite (lien de campagne, Google, Facebook…) : voir utils/campagne.js
   useEffect(() => { suivreArrivee(API_BASE_URL); }, []);
@@ -97,6 +104,7 @@ function App() {
     <ResidencesProvider>
       <FavoritesProvider>
         <Router>
+          <FiletRacine>
           <Suspense fallback={<Chargement />}>
           <Routes>
             <Route element={<PublicLayout />}>
@@ -153,6 +161,7 @@ function App() {
             </Route>
           </Routes>
           </Suspense>
+          </FiletRacine>
         </Router>
         <Analytics beforeSend={filtrerVisite} />
       </FavoritesProvider>
