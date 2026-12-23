@@ -25,7 +25,7 @@ jobs:
       - run: npm test
 
   frontend:
-    name: Frontend - lint et build
+    name: Frontend - lint, build et affichage
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -42,3 +42,18 @@ jobs:
       - run: npm run build
         env:
           REACT_APP_API_URL: https://api.example.invalid/api
+      # Le site compilé ouvert dans un vrai navigateur : une page blanche ou une erreur JavaScript
+      # au chargement fait échouer la CI (un build réussi ne le garantit pas)
+      - name: Installer Chromium (tests d'affichage)
+        run: npx playwright install --with-deps chromium
+      - name: Tests d'affichage (Playwright)
+        run: npm run test:affichage
+      - name: Rapport des tests d'affichage
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: rapport-tests-affichage
+          path: |
+            client/playwright-report/
+            client/test-results/
+          retention-days: 7
