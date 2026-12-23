@@ -37,8 +37,11 @@ module.exports = (env, argv) => {
     entry: './src/index.js',
     output: {
       path: path.resolve(__dirname, 'dist'),
-      filename: isProduction ? '[name].[contenthash].js' : 'bundle.js',
-      chunkFilename: isProduction ? '[name].[contenthash].js' : '[name].js',
+      // Production : fichiers à empreinte dans static/, gardés un an par les navigateurs (vercel.json) :
+      // leur nom change dès que leur contenu change
+      filename: isProduction ? 'static/[name].[contenthash].js' : 'bundle.js',
+      chunkFilename: isProduction ? 'static/[name].[contenthash].js' : '[name].js',
+      assetModuleFilename: 'static/[hash][ext]',
       publicPath: '/',
       clean: true,
     },
@@ -97,7 +100,7 @@ module.exports = (env, argv) => {
       },
     },
     plugins: [
-      ...(isProduction ? [new MiniCssExtractPlugin({ filename: '[name].[contenthash].css', chunkFilename: '[name].[contenthash].css' })] : []),
+      ...(isProduction ? [new MiniCssExtractPlugin({ filename: 'static/[name].[contenthash].css', chunkFilename: 'static/[name].[contenthash].css' })] : []),
       new HtmlWebpackPlugin({
         template: './public/index.html',
         // Adresse publique du site (aperçus WhatsApp / Facebook de la page d'accueil) : SITE_URL,

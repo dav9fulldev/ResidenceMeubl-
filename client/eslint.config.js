@@ -4,7 +4,7 @@ const react = require('eslint-plugin-react');
 const reactHooks = require('eslint-plugin-react-hooks');
 
 module.exports = [
-  { ignores: ['node_modules/**', 'build/**', 'dist/**'] },
+  { ignores: ['node_modules/**', 'build/**', 'dist/**', 'playwright-report/**', 'test-results/**'] },
   js.configs.recommended,
   {
     rules: {
@@ -43,7 +43,7 @@ module.exports = [
     rules: { 'no-var': 'off' }, // scripts lus tels quels par le navigateur, sans compilation
   },
   {
-    files: ['*.config.js', 'scripts/**/*.js'],
+    files: ['*.config.js', 'scripts/**/*.js', 'e2e/**/*.js'],
     languageOptions: { sourceType: 'commonjs', globals: { ...globals.node } },
   },
 ];

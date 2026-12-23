@@ -22,7 +22,8 @@
     "start": "npx webpack serve --mode development",
     "build": "npx webpack --mode production",
     "lint": "eslint .",
-    "lint:fix": "eslint . --fix"
+    "lint:fix": "eslint . --fix",
+    "test:affichage": "playwright test"
   },
   "browserslist": {
     "production": [
@@ -41,6 +42,7 @@
     "@babel/preset-env": "^7.29.20",
     "@babel/preset-react": "^7.29.17",
     "@eslint/js": "^9.39.5",
+    "@playwright/test": "^1.66.1",
     "babel-loader": "^10.1.1",
     "css-loader": "^7.1.5",
     "css-minimizer-webpack-plugin": "^8.0.0",

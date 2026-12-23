@@ -1,4 +1,4 @@
-import React, { Suspense, lazy, useEffect } from 'react';
+import React, { Suspense, useEffect } from 'react';
 import { Analytics } from '@vercel/analytics/react';
 import { BrowserRouter as Router, Routes, Route, Outlet, Navigate, useLocation } from 'react-router-dom';
 import './App.css';
@@ -13,43 +13,45 @@ import { FavoritesProvider } from './context/FavoritesContext';
 import { ResidencesProvider } from './context/ResidencesContext';
 import { API_BASE_URL } from './config/api';
 import { suivreArrivee } from './utils/campagne';
+import { pageALaDemande } from './utils/chargerPage';
 
 // Pages chargées à la demande : l'accueil s'affiche sans télécharger le back-office ni le paiement
-const Residences = lazy(() => import(/* webpackChunkName: "residences" */ './pages/Residences'));
-const ResidenceDetail = lazy(() => import(/* webpackChunkName: "residencedetail" */ './pages/ResidenceDetail'));
-const Reservation = lazy(() => import(/* webpackChunkName: "reservation" */ './pages/Reservation'));
-const Favorites = lazy(() => import(/* webpackChunkName: "favorites" */ './pages/Favorites'));
-const DevenirPartenaire = lazy(() => import(/* webpackChunkName: "devenirpartenaire" */ './pages/DevenirPartenaire'));
-const ConditionsGenerales = lazy(() => import(/* webpackChunkName: "legal" */ './pages/Legal').then(m => ({ default: m.ConditionsGenerales })));
-const Confidentialite = lazy(() => import(/* webpackChunkName: "legal" */ './pages/Legal').then(m => ({ default: m.Confidentialite })));
-const MentionsLegales = lazy(() => import(/* webpackChunkName: "legal" */ './pages/Legal').then(m => ({ default: m.MentionsLegales })));
-const MesReservations = lazy(() => import(/* webpackChunkName: "mesreservations" */ './pages/MesReservations'));
-const AdminMotDePasse = lazy(() => import(/* webpackChunkName: "adminmotdepasse" */ './pages/AdminMotDePasse'));
-const AdminLogin = lazy(() => import(/* webpackChunkName: "adminlogin" */ './pages/AdminLogin'));
-const AdminInscription = lazy(() => import(/* webpackChunkName: "admininscription" */ './pages/AdminInscription'));
-const AdminEntreprisesPage = lazy(() => import(/* webpackChunkName: "adminentreprises" */ './pages/AdminEntreprisesPage'));
-const AdminAvisPage = lazy(() => import(/* webpackChunkName: "adminavis" */ './pages/AdminAvisPage'));
-const AdminVisibilitePage = lazy(() => import(/* webpackChunkName: "adminvisibilite" */ './pages/AdminVisibilitePage'));
-const AdminPromosPage = lazy(() => import(/* webpackChunkName: "adminpromos" */ './pages/AdminPromosPage'));
-const AdminMessagesPage = lazy(() => import(/* webpackChunkName: "adminmessages" */ './pages/AdminMessagesPage'));
-const AdminEquipePage = lazy(() => import(/* webpackChunkName: "adminequipe" */ './pages/AdminEquipePage'));
-const AdminInvitation = lazy(() => import(/* webpackChunkName: "admininvitation" */ './pages/AdminInvitation'));
-const AdminBoostersPage = lazy(() => import(/* webpackChunkName: "adminboosters" */ './pages/AdminBoostersPage'));
-const AdminClientsPage = lazy(() => import(/* webpackChunkName: "adminclients" */ './pages/AdminClientsPage'));
-const AdminUtilisateursPage = lazy(() => import(/* webpackChunkName: "adminutilisateurs" */ './pages/AdminUtilisateursPage'));
-const AdminVerificationDossier = lazy(() => import(/* webpackChunkName: "adminverification" */ './pages/AdminVerificationDossier'));
-const AdminSourcesPage = lazy(() => import(/* webpackChunkName: "adminsources" */ './pages/AdminSourcesPage'));
-const AdminPlateformePage = lazy(() => import(/* webpackChunkName: "adminplateforme" */ './pages/AdminPlateformePage'));
-const AdminFinancesPage = lazy(() => import(/* webpackChunkName: "adminfinances" */ './pages/AdminFinancesPage'));
-const AdminRevenusPage = lazy(() => import(/* webpackChunkName: "adminrevenus" */ './pages/AdminRevenusPage'));
-const AdminVerificationsPage = lazy(() => import(/* webpackChunkName: "adminverifications" */ './pages/AdminVerificationsPage'));
-const AdminDashboard = lazy(() => import(/* webpackChunkName: "admindashboard" */ './pages/AdminDashboard'));
-const AdminReservationsPage = lazy(() => import(/* webpackChunkName: "adminreservationspage" */ './pages/AdminReservationsPage'));
-const AdminResidencesPage = lazy(() => import(/* webpackChunkName: "adminresidencespage" */ './pages/AdminResidencesPage'));
-const AdminStatsPage = lazy(() => import(/* webpackChunkName: "adminstatspage" */ './pages/AdminStatsPage'));
-const AdminSettingsPage = lazy(() => import(/* webpackChunkName: "adminsettingspage" */ './pages/AdminSettingsPage'));
-const AdminCalendarPage = lazy(() => import(/* webpackChunkName: "admincalendarpage" */ './pages/AdminCalendarPage'));
-const AdminLayout = lazy(() => import(/* webpackChunkName: "admin" */ './components/admin/AdminLayout'));
+// (après une mise en ligne, un onglet resté ouvert se recharge une fois au lieu d'afficher une erreur)
+const Residences = pageALaDemande(() => import(/* webpackChunkName: "residences" */ './pages/Residences'));
+const ResidenceDetail = pageALaDemande(() => import(/* webpackChunkName: "residencedetail" */ './pages/ResidenceDetail'));
+const Reservation = pageALaDemande(() => import(/* webpackChunkName: "reservation" */ './pages/Reservation'));
+const Favorites = pageALaDemande(() => import(/* webpackChunkName: "favorites" */ './pages/Favorites'));
+const DevenirPartenaire = pageALaDemande(() => import(/* webpackChunkName: "devenirpartenaire" */ './pages/DevenirPartenaire'));
+const ConditionsGenerales = pageALaDemande(() => import(/* webpackChunkName: "legal" */ './pages/Legal').then(m => ({ default: m.ConditionsGenerales })));
+const Confidentialite = pageALaDemande(() => import(/* webpackChunkName: "legal" */ './pages/Legal').then(m => ({ default: m.Confidentialite })));
+const MentionsLegales = pageALaDemande(() => import(/* webpackChunkName: "legal" */ './pages/Legal').then(m => ({ default: m.MentionsLegales })));
+const MesReservations = pageALaDemande(() => import(/* webpackChunkName: "mesreservations" */ './pages/MesReservations'));
+const AdminMotDePasse = pageALaDemande(() => import(/* webpackChunkName: "adminmotdepasse" */ './pages/AdminMotDePasse'));
+const AdminLogin = pageALaDemande(() => import(/* webpackChunkName: "adminlogin" */ './pages/AdminLogin'));
+const AdminInscription = pageALaDemande(() => import(/* webpackChunkName: "admininscription" */ './pages/AdminInscription'));
+const AdminEntreprisesPage = pageALaDemande(() => import(/* webpackChunkName: "adminentreprises" */ './pages/AdminEntreprisesPage'));
+const AdminAvisPage = pageALaDemande(() => import(/* webpackChunkName: "adminavis" */ './pages/AdminAvisPage'));
+const AdminVisibilitePage = pageALaDemande(() => import(/* webpackChunkName: "adminvisibilite" */ './pages/AdminVisibilitePage'));
+const AdminPromosPage = pageALaDemande(() => import(/* webpackChunkName: "adminpromos" */ './pages/AdminPromosPage'));
+const AdminMessagesPage = pageALaDemande(() => import(/* webpackChunkName: "adminmessages" */ './pages/AdminMessagesPage'));
+const AdminEquipePage = pageALaDemande(() => import(/* webpackChunkName: "adminequipe" */ './pages/AdminEquipePage'));
+const AdminInvitation = pageALaDemande(() => import(/* webpackChunkName: "admininvitation" */ './pages/AdminInvitation'));
+const AdminBoostersPage = pageALaDemande(() => import(/* webpackChunkName: "adminboosters" */ './pages/AdminBoostersPage'));
+const AdminClientsPage = pageALaDemande(() => import(/* webpackChunkName: "adminclients" */ './pages/AdminClientsPage'));
+const AdminUtilisateursPage = pageALaDemande(() => import(/* webpackChunkName: "adminutilisateurs" */ './pages/AdminUtilisateursPage'));
+const AdminVerificationDossier = pageALaDemande(() => import(/* webpackChunkName: "adminverification" */ './pages/AdminVerificationDossier'));
+const AdminSourcesPage = pageALaDemande(() => import(/* webpackChunkName: "adminsources" */ './pages/AdminSourcesPage'));
+const AdminPlateformePage = pageALaDemande(() => import(/* webpackChunkName: "adminplateforme" */ './pages/AdminPlateformePage'));
+const AdminFinancesPage = pageALaDemande(() => import(/* webpackChunkName: "adminfinances" */ './pages/AdminFinancesPage'));
+const AdminRevenusPage = pageALaDemande(() => import(/* webpackChunkName: "adminrevenus" */ './pages/AdminRevenusPage'));
+const AdminVerificationsPage = pageALaDemande(() => import(/* webpackChunkName: "adminverifications" */ './pages/AdminVerificationsPage'));
+const AdminDashboard = pageALaDemande(() => import(/* webpackChunkName: "admindashboard" */ './pages/AdminDashboard'));
+const AdminReservationsPage = pageALaDemande(() => import(/* webpackChunkName: "adminreservationspage" */ './pages/AdminReservationsPage'));
+const AdminResidencesPage = pageALaDemande(() => import(/* webpackChunkName: "adminresidencespage" */ './pages/AdminResidencesPage'));
+const AdminStatsPage = pageALaDemande(() => import(/* webpackChunkName: "adminstatspage" */ './pages/AdminStatsPage'));
+const AdminSettingsPage = pageALaDemande(() => import(/* webpackChunkName: "adminsettingspage" */ './pages/AdminSettingsPage'));
+const AdminCalendarPage = pageALaDemande(() => import(/* webpackChunkName: "admincalendarpage" */ './pages/AdminCalendarPage'));
+const AdminLayout = pageALaDemande(() => import(/* webpackChunkName: "admin" */ './components/admin/AdminLayout'));
 
 // Indicateur affiché pendant le chargement d'une page
 const Chargement = () => (
@@ -88,6 +90,13 @@ function PublicLayout() {
   );
 }
 
+// Filet de sécurité pour tout le site, back-office compris (pages hors de PublicLayout) :
+// une erreur d'affichage montre un message au lieu d'une page blanche
+function FiletRacine({ children }) {
+  const { pathname } = useLocation();
+  return <ErrorBoundary cle={pathname}>{children}</ErrorBoundary>;
+}
+
 function App() {
   // Source de la visite (lien de campagne, Google, Facebook…) : voir utils/campagne.js
   useEffect(() => { suivreArrivee(API_BASE_URL); }, []);
@@ -95,6 +104,7 @@ function App() {
     <ResidencesProvider>
       <FavoritesProvider>
         <Router>
+          <FiletRacine>
           <Suspense fallback={<Chargement />}>
           <Routes>
             <Route element={<PublicLayout />}>
@@ -151,6 +161,7 @@ function App() {
             </Route>
           </Routes>
           </Suspense>
+          </FiletRacine>
         </Router>
         <Analytics beforeSend={filtrerVisite} />
       </FavoritesProvider>

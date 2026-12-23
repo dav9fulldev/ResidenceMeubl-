@@ -6,7 +6,7 @@
     {"source": "/sitemap.xml", "destination": "https://sankofart-residence-api.onrender.com/api/seo/sitemap.xml"},
     {"source": "/residence/:id", "has": [{"type": "header", "key": "user-agent", "value": ".*(facebookexternalhit|Facebot|WhatsApp|Twitterbot|LinkedInBot|Slackbot|TelegramBot|Discordbot|Pinterest|SkypeUriPreview|redditbot|Applebot|Snapchat).*"}], "destination": "https://sankofart-residence-api.onrender.com/api/seo/apercu?chemin=/residence/:id"},
     {"source": "/:page(residences|devenir-partenaire|conditions|confidentialite|mentions-legales)", "has": [{"type": "header", "key": "user-agent", "value": ".*(facebookexternalhit|Facebot|WhatsApp|Twitterbot|LinkedInBot|Slackbot|TelegramBot|Discordbot|Pinterest|SkypeUriPreview|redditbot|Applebot|Snapchat).*"}], "destination": "https://sankofart-residence-api.onrender.com/api/seo/apercu?chemin=/:page"},
-    { "source": "/(.*)", "destination": "/index.html" }
+    { "source": "/((?!static/).*)", "destination": "/index.html" }
   ],
   "headers": [
     {
@@ -21,6 +21,18 @@
         { "key": "Referrer-Policy", "value": "strict-origin-when-cross-origin" },
         { "key": "Permissions-Policy", "value": "camera=(self), microphone=(self), geolocation=(), payment=(), usb=()" },
         { "key": "Cross-Origin-Opener-Policy", "value": "same-origin-allow-popups" }
+      ]
+    },
+    {
+      "source": "/static/(.*)",
+      "headers": [
+        { "key": "Cache-Control", "value": "public, max-age=31536000, immutable" }
+      ]
+    },
+    {
+      "source": "/(images|videos|icons)/(.*)",
+      "headers": [
+        { "key": "Cache-Control", "value": "public, max-age=86400, stale-while-revalidate=604800" }
       ]
     },
     {
